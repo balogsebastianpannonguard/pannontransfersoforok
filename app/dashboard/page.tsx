@@ -46,6 +46,7 @@ interface DriverTrip {
   travelerName: string;
   travelerEmail: string;
   travelerPhone: string;
+  additionalPassengers?: Array<{ name: string; email?: string; phone?: string; pickupAddress?: string }>;
   companyName?: string;
   fromAddress: string;
   fromType?: "airport" | "other";
@@ -124,6 +125,47 @@ const BARCODE_SEGMENTS = Array.from({ length: 30 }, (_, index) => ({
   width: `${(index % 4) + 1}px`,
   marginRight: `${index % 3 === 0 ? 2 : 1}px`,
 }));
+
+/** További utasok a fő utason kívül: név, telefon és – ha van – az utas saját felvételi helye (kiemelve). */
+function AdditionalPassengersBlock({ passengers }: { passengers?: DriverTrip["additionalPassengers"] }) {
+  const list = (Array.isArray(passengers) ? passengers : []).filter(
+    (p) => p && typeof p.name === "string" && p.name.trim()
+  );
+  if (list.length === 0) return null;
+  return (
+    <div className="mb-7 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+      <p className="text-[10px] font-black tracking-widest text-amber-700 uppercase mb-3">
+        További utasok ({list.length})
+      </p>
+      <div className="space-y-3">
+        {list.map((passenger, index) => (
+          <div key={index} className="rounded-xl bg-white border border-amber-100 p-3">
+            <p className="text-[14px] font-black text-slate-900">
+              {index + 2}. {passenger.name}
+            </p>
+            {passenger.phone && (
+              <a
+                href={`tel:${passenger.phone}`}
+                className="mt-1 flex items-center gap-2 text-[13px] font-bold text-blue-600"
+              >
+                <Phone className="w-4 h-4 text-slate-400" />
+                {passenger.phone}
+              </a>
+            )}
+            {passenger.pickupAddress && (
+              <div className="mt-2 flex items-start gap-2 rounded-lg bg-amber-100 px-3 py-2">
+                <MapPin className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <p className="text-[13px] font-black text-amber-900 leading-snug">
+                  Felvételi hely: {passenger.pickupAddress}
+                </p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function TripCard({
   trip,
@@ -389,6 +431,8 @@ function TripCard({
                 </div>
               </div>
             </div>
+
+            <AdditionalPassengersBlock passengers={trip.additionalPassengers} />
 
             {!isFinalized && (
               <>
