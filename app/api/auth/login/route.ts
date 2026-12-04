@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
-import { cookies } from "next/headers";
+import { verifyJelenletiPassword } from "@/lib/jelenleti-auth";
 
 export async function POST(req: Request) {
   try {
@@ -51,22 +51,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
     }
 
-    if (user.status !== "active" && !user.isActivated) {
-      return NextResponse.json({ error: "A fiók nem aktív vagy felfüggesztett!" }, { status: 403 });
-    }
-
     // Sofőr appba csak sofőr és admin tudjon belépni (opcionális, de jó)
     if (user.role !== "driver" && user.role !== "admin") {
       return NextResponse.json({ error: "Nincs jogosultsága a Sofőr Modulhoz!" }, { status: 403 });
     }
 
+    const activeHere = user.status === "active" || !!user.isActivated;
+    // Kifejezetten felfüggesztett / inaktív státusz: semmilyen jelszóval nem léphet be.
+    const explicitlyBlocked = typeof user.status === "string" && user.status !== "active";
+
+    // 3a. Saját (Sofőr app) jelszó
     const hashToCompare = user.passwordHash || user.hashedPassword;
-    if (!hashToCompare) {
-      return NextResponse.json({ error: "Nincs jelszó beállítva!" }, { status: 401 });
+    let isValidPassword = false;
+    if (hashToCompare && activeHere) {
+      isValidPassword = await bcrypt.compare(password, hashToCompare);
     }
 
-    const isValidPassword = await bcrypt.compare(password, hashToCompare);
+    // 3b. Jelenléti ív jelszó: aki ott be tud lépni, itt is beléphet
+    //     (akkor is, ha a Sofőr appban még nem állított be jelszót / nem aktivált).
+    if (!isValidPassword && !explicitlyBlocked) {
+      isValidPassword = await verifyJelenletiPassword(email, password);
+    }
+
     if (!isValidPassword) {
+      if (!activeHere) {
+        return NextResponse.json({ error: "A fiók nem aktív vagy felfüggesztett!" }, { status: 403 });
+      }
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
     }
 
