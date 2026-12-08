@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import { findStaffUserByDirectLoginToken } from "@/lib/staff-direct-login";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
+import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,10 @@ export async function POST(request: NextRequest) {
         { success: false, message: "Nincs jogosultság a Sofőr Modulhoz." },
         { status: 403 }
       );
+    }
+
+    if (await isDriverAppAccessDisabled(staffUser._id)) {
+      return NextResponse.json({ success: false, message: DRIVER_APP_DISABLED_MESSAGE }, { status: 403 });
     }
 
     const payload = {

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
 import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
+import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -31,6 +32,9 @@ export async function POST(
 
     if (!driverId || (role !== "driver" && role !== "admin")) {
       return NextResponse.json({ error: "Nincs jogosultságod" }, { status: 403 });
+    }
+    if (await isDriverAppAccessDisabled(driverId)) {
+      return NextResponse.json({ error: DRIVER_APP_DISABLED_MESSAGE }, { status: 401 });
     }
 
     const { id } = await params;

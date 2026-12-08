@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { verifyJelenletiPassword } from "@/lib/jelenleti-auth";
+import { DRIVER_APP_DISABLED_MESSAGE, isDisabledStaffDoc } from "@/lib/driver-app-access";
 
 export async function POST(req: Request) {
   try {
@@ -54,6 +55,11 @@ export async function POST(req: Request) {
     // Sofőr appba csak sofőr és admin tudjon belépni (opcionális, de jó)
     if (user.role !== "driver" && user.role !== "admin") {
       return NextResponse.json({ error: "Nincs jogosultsága a Sofőr Modulhoz!" }, { status: 403 });
+    }
+
+    // Admin által kikapcsolt Sofőr app hozzáférés: semmilyen jelszóval nem léphet be.
+    if (isDisabledStaffDoc(user)) {
+      return NextResponse.json({ error: DRIVER_APP_DISABLED_MESSAGE }, { status: 403 });
     }
 
     const activeHere = user.status === "active" || !!user.isActivated;

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
+import { isDriverAppAccessDisabled } from "@/lib/driver-app-access";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -31,6 +32,9 @@ async function getDriverSession(): Promise<DriverSession | null> {
   const role = typeof payload.role === "string" ? payload.role : "";
 
   if (!id || (role !== "driver" && role !== "admin")) {
+    return null;
+  }
+  if (await isDriverAppAccessDisabled(id)) {
     return null;
   }
 
