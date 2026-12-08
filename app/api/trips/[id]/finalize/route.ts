@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
 import { notifyTripCompleted } from "@/lib/trip-completion";
+import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -46,6 +47,7 @@ export async function POST(
         assignedDriverId: driverId,
         driverAcknowledged: true,
         status: "in-progress",
+        ...DRIVER_APP_TRIP_FILTER,
       },
       {
         $set: {

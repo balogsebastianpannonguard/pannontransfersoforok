@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
+import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -29,6 +30,7 @@ export async function GET() {
       .find({
         assignedDriverId: driverId,
         driverNotified: true,
+        ...DRIVER_APP_TRIP_FILTER,
         // "modified" = a diszpécser kiküldte a sofőrnek, de az utas még nincs véglegesítve
         status: { $in: ["confirmed", "modified", "in-progress", "completed"] },
       })

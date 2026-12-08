@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
+import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -41,6 +42,7 @@ export async function POST(
         _id: new ObjectId(id),
         assignedDriverId: driverId,
         driverNotified: true,
+        ...DRIVER_APP_TRIP_FILTER,
       },
       {
         $set: {

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
+import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -38,6 +39,7 @@ export async function POST(
       assignedDriverId: driverId,
       status: "in-progress",
       _id: { $ne: bookingId },
+      ...DRIVER_APP_TRIP_FILTER,
     });
     if (activeTrip) {
       return NextResponse.json({ error: "Már van folyamatban lévő fuvarod." }, { status: 409 });
@@ -48,13 +50,14 @@ export async function POST(
       assignedDriverId: driverId,
       driverAcknowledged: true,
       status: { $in: ["confirmed", "modified"] },
+      ...DRIVER_APP_TRIP_FILTER,
     });
     if (!booking) {
       return NextResponse.json({ error: "A fuvar nem indítható el ebben az állapotban." }, { status: 409 });
     }
 
     const updatedTrip = await db.collection("bookings").findOneAndUpdate(
-      { _id: bookingId, assignedDriverId: driverId, status: { $in: ["confirmed", "modified"] } },
+      { _id: bookingId, assignedDriverId: driverId, status: { $in: ["confirmed", "modified"] }, ...DRIVER_APP_TRIP_FILTER },
       {
         $set: {
           status: "in-progress",
