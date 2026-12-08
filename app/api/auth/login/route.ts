@@ -74,7 +74,9 @@ export async function POST(req: Request) {
     }
 
     if (!isValidPassword) {
-      if (!activeHere) {
+      // Csak a ténylegesen letiltott fiók kapjon "nem aktív" üzenetet; a még nem aktivált,
+      // de a Jelenléti ív jelszavával belépni jogosult sofőr rossz jelszónál a szokásos hibát kapja.
+      if (explicitlyBlocked) {
         return NextResponse.json({ error: "A fiók nem aktív vagy felfüggesztett!" }, { status: 403 });
       }
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
