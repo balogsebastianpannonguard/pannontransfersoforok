@@ -10,7 +10,7 @@ import { connectToDatabase } from "./mongodb";
  * munkamenet). Ez független a Jelenléti ívtől – oda ettől még be tud lépni.
  */
 export const DRIVER_APP_DISABLED_MESSAGE =
-  "A Sofőr app hozzáférésed ki van kapcsolva. Kérjük, keresd a diszpécsert!";
+  "A Sofőr app hozzáférésed ki van kapcsolva. Kérjük, keresd az informatikust: Balog Sebastian Máté, +36 30 665 4135.";
 
 export function isDisabledStaffDoc(user: Record<string, unknown> | null | undefined): boolean {
   return user?.driverAppDisabled === true;
