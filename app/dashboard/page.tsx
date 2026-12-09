@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTripAlarm } from "./use-trip-alarm";
-import { installActivityTracking, trackActivity } from "@/lib/activity-client";
+import { flushActivity, installActivityTracking, trackActivity } from "@/lib/activity-client";
 import {
   Award,
   BellRing,
@@ -1309,6 +1309,15 @@ export default function DashboardPage() {
   );
   const alarm = useTripAlarm(alarmTripIds);
 
+  // Kijelentkezés: a süti httpOnly, ezért csak a szerver tudja törölni (/api/auth/logout).
+  const handleLogout = useCallback(async () => {
+    await flushActivity();
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
+    router.push("/");
+  }, [router]);
+
   // Tevékenységnapló: minden kattintás, az app megnyitása/háttérbe kerülése.
   useEffect(() => {
     const uninstall = installActivityTracking();
@@ -1746,11 +1755,7 @@ export default function DashboardPage() {
 
             <div className="p-6 border-t border-white/10 mt-auto">
               <button
-                onClick={() => {
-                  document.cookie =
-                    "driver_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
-                  router.push("/");
-                }}
+                onClick={() => void handleLogout()}
                 className="w-full flex items-center justify-center gap-2 bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-400 py-3 rounded-xl text-xs font-black tracking-widest uppercase transition"
               >
                 <LogOut className="w-4 h-4" />
@@ -1909,11 +1914,9 @@ export default function DashboardPage() {
 
             {/* Logout */}
             <button
-              onClick={() => {
-                document.cookie =
-                  "driver_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
-                router.push("/");
-              }}
+              onClick={() => void handleLogout()}
+              aria-label="Kijelentkezés"
+              title="Kijelentkezés"
               className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
             >
               <LogOut className="w-4 h-4 text-white" />

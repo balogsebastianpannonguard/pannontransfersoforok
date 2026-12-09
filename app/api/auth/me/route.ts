@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { logDriverActivity } from "@/lib/activity-log";
 
 export async function GET() {
   try {
@@ -16,6 +17,15 @@ export async function GET() {
 
     // Kikapcsolt hozzáférés: a meglévő munkamenet is megszűnik.
     if (typeof payload.id === "string" && (await isDriverAppAccessDisabled(payload.id))) {
+      await logDriverActivity({
+        driverId: payload.id,
+        driverEmail: typeof payload.email === "string" ? payload.email : "",
+        driverName: typeof payload.name === "string" ? payload.name : "",
+        category: "auth",
+        action: "session.revoked",
+        label: "Kiléptetve – a Sofőr app hozzáférése ki lett kapcsolva",
+        source: "server",
+      });
       const res = NextResponse.json({ error: DRIVER_APP_DISABLED_MESSAGE }, { status: 401 });
       res.cookies.delete("driver_auth_token");
       return res;

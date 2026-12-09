@@ -18,33 +18,54 @@ interface QueuedEvent {
 const queue: QueuedEvent[] = [];
 let timer: number | undefined;
 
-function flush(useBeacon = false) {
-  if (queue.length === 0) return;
+function flush(useBeacon = false): Promise<void> {
+  window.clearTimeout(timer);
+  if (queue.length === 0) return Promise.resolve();
   const events = queue.splice(0, queue.length);
-  const body = JSON.stringify({ events });
+  // sentAt: a telefon órája szerinti küldési idő – a szerver ebből számolja ki a valós
+  // időpontot, így rosszul járó telefonóra mellett is pontos a napló.
+  const body = JSON.stringify({ events, sentAt: Date.now() });
   try {
     if (useBeacon && typeof navigator.sendBeacon === "function") {
-      navigator.sendBeacon("/api/activity", new Blob([body], { type: "application/json" }));
-      return;
+      if (navigator.sendBeacon("/api/activity", new Blob([body], { type: "application/json" }))) {
+        return Promise.resolve();
+      }
     }
-    void fetch("/api/activity", {
+    return fetch("/api/activity", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true,
-    }).catch(() => {});
-  } catch {}
+    }).then(
+      (res) => {
+        // Átmeneti szerverhiba: visszatesszük a sorba, a következő küldéssel újra megy.
+        if (res.status >= 500 && queue.length < 200) queue.unshift(...events);
+      },
+      () => {
+        // Nincs net: megtartjuk, és a következő eseménynél / visszatéréskor újraküldjük.
+        if (queue.length < 200) queue.unshift(...events);
+      }
+    );
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+/** Azonnali küldés (pl. kijelentkezés előtt, amíg még él a munkamenet). Legfeljebb 1,5 mp-et vár. */
+export function flushActivity(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  return Promise.race([flush(), new Promise<void>((resolve) => window.setTimeout(resolve, 1500))]);
 }
 
 export function trackActivity(category: ClientCategory, action: string, label: string, detail?: string) {
   if (typeof window === "undefined" || !label) return;
   queue.push({ category, action, label: label.slice(0, 300), detail: detail?.slice(0, 500), at: Date.now() });
   if (queue.length >= 20) {
-    flush();
+    void flush();
     return;
   }
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => flush(), 2500);
+  timer = window.setTimeout(() => void flush(), 2500);
 }
 
 function describeElement(el: Element): string {
@@ -71,20 +92,25 @@ export function installActivityTracking(): () => void {
       return;
     }
     const name = describeElement(el);
-    if (!name) return;
     const tag = el.tagName === "A" ? "Link" : "Gomb";
     const href = el.tagName === "A" ? (el as HTMLAnchorElement).href : "";
-    trackActivity("click", "ui.click", `${tag}: „${name}”`, [context, href].filter(Boolean).join(" · ") || undefined);
+    trackActivity(
+      "click",
+      "ui.click",
+      name ? `${tag}: „${name}”` : `${tag} (felirat nélküli ikon)`,
+      [context, href].filter(Boolean).join(" · ") || undefined
+    );
   };
   const onVisibility = () => {
     if (document.visibilityState === "hidden") {
       trackActivity("session", "app.hidden", "Az app háttérbe került / a képernyő lezárult");
-      flush(true);
+      void flush(true);
     } else {
       trackActivity("session", "app.visible", "Visszatért az appba");
+      void flush();
     }
   };
-  const onPageHide = () => flush(true);
+  const onPageHide = () => void flush(true);
 
   document.addEventListener("click", onClick, true);
   document.addEventListener("visibilitychange", onVisibility);
@@ -93,6 +119,6 @@ export function installActivityTracking(): () => void {
     document.removeEventListener("click", onClick, true);
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", onPageHide);
-    flush(true);
+    void flush(true);
   };
 }

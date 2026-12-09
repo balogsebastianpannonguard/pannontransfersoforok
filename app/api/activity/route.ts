@@ -18,10 +18,13 @@ export async function POST(request: NextRequest) {
     const driverId = typeof payload.id === "string" ? payload.id : "";
     if (!driverId) return NextResponse.json({ ok: false }, { status: 401 });
 
-    const body = (await request.json().catch(() => ({}))) as { events?: unknown };
+    const body = (await request.json().catch(() => ({}))) as { events?: unknown; sentAt?: unknown };
     const events = Array.isArray(body.events) ? body.events.slice(0, 60) : [];
     const userAgent = userAgentOf(request);
     const now = Date.now();
+    // A telefon órája eltérhet a valóstól: az esemény idejét a küldés pillanatához viszonyítva
+    // (mennyivel a küldés előtt történt) számoljuk át szerveridőre.
+    const sentAt = typeof body.sentAt === "number" && Number.isFinite(body.sentAt) ? body.sentAt : null;
 
     await logDriverActivity(
       events
@@ -30,8 +33,15 @@ export async function POST(request: NextRequest) {
           const category = CLIENT_CATEGORIES.includes(e.category as ActivityCategory)
             ? (e.category as ActivityCategory)
             : "click";
-          // Az ügyfél órája eltérhet: csak észszerű (legfeljebb 1 napos múltbeli) időbélyeget fogadunk el.
-          const at = typeof e.at === "number" && e.at <= now + 60_000 && e.at > now - 86_400_000 ? e.at : now;
+          let at = now;
+          if (typeof e.at === "number" && Number.isFinite(e.at)) {
+            if (sentAt !== null) {
+              const age = sentAt - e.at; // ennyivel a küldés előtt történt
+              if (age >= 0 && age < 86_400_000) at = now - age;
+            } else if (e.at <= now + 60_000 && e.at > now - 86_400_000) {
+              at = e.at;
+            }
+          }
           return {
             driverId,
             driverEmail: typeof payload.email === "string" ? payload.email : "",
