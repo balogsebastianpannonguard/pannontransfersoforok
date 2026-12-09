@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Route,
   Save,
+  Sparkles,
   Trash2,
   User2,
 } from "lucide-react";
@@ -67,8 +68,31 @@ interface WaybillRecord {
   washCardBalance: number;
   adBlue: string;
   notes: string;
+  companyName?: string;
+  bookingId?: string;
+  bookingCode?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Teljesített (lezárt) fuvar, amelyből menetlevél készíthető. */
+interface CompletedTrip {
+  _id: string;
+  bookingCode: string;
+  companyName?: string;
+  travelerName?: string;
+  fromAddress: string;
+  toAddress: string;
+  pickupDate: string;
+  pickupTime: string;
+  travelers?: number;
+  luggage?: number;
+  paymentMethod?: string;
+  priceCurrency?: string;
+  price?: number;
+  assignedVehicleName?: string;
+  completedAt?: number;
+  status: string;
 }
 
 interface WaybillFormState {
@@ -92,6 +116,9 @@ interface WaybillFormState {
   washCardBalance: string;
   adBlue: string;
   notes: string;
+  companyName: string;
+  bookingId: string;
+  bookingCode: string;
   driverName: string;
   driverEmail: string;
 }
@@ -143,8 +170,49 @@ function createEmptyForm(user: DriverUser | null): WaybillFormState {
     washCardBalance: "0",
     adBlue: "",
     notes: "",
+    companyName: "",
+    bookingId: "",
+    bookingCode: "",
     driverName: user?.name || "",
     driverEmail: user?.email || "",
+  };
+}
+
+function toLocalTimeValue(ts?: number) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** A foglalás fizetési módja → a menetlevél fizetési mód listájának megfelelő eleme. */
+function paymentOptionFromTrip(trip: CompletedTrip): string {
+  const currency = ["EUR", "RON"].includes(String(trip.priceCurrency || "").toUpperCase())
+    ? String(trip.priceCurrency).toUpperCase()
+    : "HUF";
+  const method = String(trip.paymentMethod || "").toLowerCase();
+  if (method === "card") return "Bankkártya";
+  if (method === "cash") return `Készpénz - ${currency}`;
+  return `Utalás - ${currency}`;
+}
+
+/** Teljesített útból előre kitöltött menetlevél (a km állásokat a sofőr adja meg). */
+function createFormFromTrip(trip: CompletedTrip, user: DriverUser | null): WaybillFormState {
+  return {
+    ...createEmptyForm(user),
+    startDate: trip.pickupDate || toLocalDateValue(),
+    licensePlate: (trip.assignedVehicleName || "").toUpperCase(),
+    startLocation: trip.fromAddress || "",
+    startTime: trip.pickupTime || "",
+    pickupStops: [{ address: trip.fromAddress || "", time: trip.pickupTime || "", km: "" }],
+    destinationStops: [{ address: trip.toAddress || "", time: toLocalTimeValue(trip.completedAt), km: "" }],
+    endTime: toLocalTimeValue(trip.completedAt),
+    transportedPassengers: String(trip.travelers ?? 0),
+    transportedPackages: String(trip.luggage ?? 0),
+    fareAmount: String(trip.price ?? 0),
+    farePaymentMethod: paymentOptionFromTrip(trip),
+    companyName: trip.companyName || "",
+    bookingId: trip._id,
+    bookingCode: trip.bookingCode || "",
   };
 }
 
@@ -401,6 +469,7 @@ function StopListField({
 export function WaybillsPanel({ user }: { user: DriverUser | null }) {
   const [waybills, setWaybills] = useState<WaybillRecord[]>([]);
   const [vehicleOptions, setVehicleOptions] = useState<string[]>([]);
+  const [completedTrips, setCompletedTrips] = useState<CompletedTrip[]>([]);
   const [form, setForm] = useState<WaybillFormState>(() => createEmptyForm(user));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -419,8 +488,17 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
 
         setError(null);
 
-        const response = await fetch("/api/waybills", { cache: "no-store" });
+        const [response, tripsResponse] = await Promise.all([
+          fetch("/api/waybills", { cache: "no-store" }),
+          fetch("/api/trips", { cache: "no-store" }).catch(() => null),
+        ]);
         const data = await response.json().catch(() => ({}));
+        const tripsData = tripsResponse?.ok ? await tripsResponse.json().catch(() => ({})) : {};
+        setCompletedTrips(
+          (Array.isArray(tripsData?.trips) ? (tripsData.trips as CompletedTrip[]) : [])
+            .filter((trip) => trip.status === "completed")
+            .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+        );
 
         if (!response.ok) {
           throw new Error(data?.error || "Nem sikerült betölteni a menetleveleket");
@@ -445,6 +523,20 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
 
     return () => window.clearTimeout(timer);
   }, [loadWaybills]);
+
+  // Teljesített utak, amelyekhez még nincs mentett menetlevél.
+  const tripsWithoutWaybill = useMemo(() => {
+    const used = new Set(waybills.map((w) => w.bookingId).filter(Boolean));
+    return completedTrips.filter((trip) => !used.has(trip._id));
+  }, [completedTrips, waybills]);
+
+  const handleGenerateFromTrip = (trip: CompletedTrip) => {
+    setSuccess(null);
+    setError(null);
+    setEditingId(null);
+    setForm(createFormFromTrip(trip, user));
+    document.getElementById("waybill-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const savedCountLabel = useMemo(() => `${waybills.length} db`, [waybills.length]);
 
@@ -485,6 +577,9 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
       washCardBalance: String(waybill.washCardBalance ?? 0),
       adBlue: waybill.adBlue,
       notes: waybill.notes,
+      companyName: waybill.companyName || "",
+      bookingId: waybill.bookingId || "",
+      bookingCode: waybill.bookingCode || "",
       driverName: waybill.driverName,
       driverEmail: waybill.driverEmail,
     });
@@ -546,6 +641,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
 
       const payload = {
         ...form,
+        companyName: form.companyName.trim(),
         startLocation: form.startLocation.trim(),
         pickupStops: form.pickupStops.map((item) => ({
           address: item.address.trim(),
@@ -635,6 +731,52 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
         </div>
       )}
 
+      {tripsWithoutWaybill.length > 0 && (
+        <section className="overflow-hidden rounded-[30px] border border-emerald-100 bg-white shadow-sm">
+          <div className="border-b border-emerald-100 bg-emerald-50/60 px-5 py-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-lg font-black text-slate-900">Menetlevél teljesített útból</p>
+                <p className="text-xs font-semibold text-slate-500">
+                  Válassz egy lezárt utat: a cég, az útvonal, az utasok és a viteldíj magától kitöltődik.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="space-y-3 p-4 sm:p-5">
+            {tripsWithoutWaybill.map((trip) => (
+              <div
+                key={trip._id}
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    #{trip.bookingCode} · {trip.pickupDate} {trip.pickupTime}
+                  </p>
+                  <p className="mt-1 truncate text-sm font-black text-slate-900">
+                    {trip.companyName || trip.travelerName || "Cég nélkül"}
+                  </p>
+                  <p className="truncate text-xs font-semibold text-slate-500">
+                    {trip.fromAddress} → {trip.toAddress}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleGenerateFromTrip(trip)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-emerald-700"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Menetlevél készítése
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-6">
         <section
           id="waybill-form"
@@ -650,7 +792,9 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                 </p>
                 <h2 className="mt-1 text-2xl font-black tracking-tight">Menetlevél</h2>
                 <p className="mt-1 text-sm font-medium text-slate-300">
-                  Mentés után automatikusan új üres lapra vált.
+                  {form.bookingCode
+                    ? `A(z) #${form.bookingCode} útból kitöltve – add meg a km állásokat, majd mentsd.`
+                    : "Mentés után automatikusan új üres lapra vált."}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -669,7 +813,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                   className="inline-flex items-center gap-2 rounded-2xl border border-[#C9A962]/40 bg-[#C9A962] px-4 py-3 text-xs font-black uppercase tracking-widest text-[#0B1A2A] transition hover:brightness-105"
                 >
                   <Plus className="h-4 w-4" />
-                  Új lap
+                  Új üres lap
                 </button>
               </div>
             </div>
@@ -691,6 +835,14 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <TextField
+                      label="Cég neve (akit viszünk)"
+                      value={form.companyName}
+                      onChange={(value) => updateFormValue("companyName", value)}
+                      placeholder="Pl.: National Instruments"
+                    />
+                  </div>
                   <TextField
                     label="Indulás helye"
                     value={form.startLocation}
@@ -1019,6 +1171,13 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                           <h4 className="mt-1 text-lg font-black text-slate-900">
                             {waybill.licensePlate || "Rendszám nélkül"}
                           </h4>
+                          {(waybill.companyName || waybill.bookingCode) && (
+                            <p className="mt-0.5 text-xs font-bold text-slate-500">
+                              {[waybill.companyName, waybill.bookingCode ? `#${waybill.bookingCode}` : ""]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
                         </div>
                         <span
                           className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-widest ${

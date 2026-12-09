@@ -115,6 +115,10 @@ function normalizeWaybill(
     washCardBalance: parseNumber(body?.washCardBalance),
     adBlue: typeof body?.adBlue === "string" ? body.adBlue.trim() : "",
     notes: typeof body?.notes === "string" ? body.notes.trim() : "",
+    // Szállított cég (akit viszünk) és – ha teljesített útból készült – a foglalás hivatkozása.
+    companyName: typeof body?.companyName === "string" ? body.companyName.trim() : "",
+    bookingId: typeof body?.bookingId === "string" ? body.bookingId.trim() : "",
+    bookingCode: typeof body?.bookingCode === "string" ? body.bookingCode.trim() : "",
     createdAt,
     updatedAt: Date.now(),
   };
