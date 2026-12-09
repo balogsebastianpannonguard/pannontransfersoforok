@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTripAlarm } from "./use-trip-alarm";
 import {
   Award,
   BellRing,
@@ -1211,6 +1212,21 @@ export default function DashboardPage() {
     [router]
   );
 
+  // Csendes, gyors lekérdezés: az új kiküldött fuvar néhány másodpercen belül megjelenik
+  // (és megszólal a riasztás), töltésjelző nélkül.
+  const pollTrips = useCallback(async () => {
+    try {
+      const res = await fetch("/api/trips", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/");
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data?.trips)) setTrips(data.trips);
+    } catch {}
+  }, [router]);
+
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
       void loadDashboard();
@@ -1218,12 +1234,16 @@ export default function DashboardPage() {
     const refreshTimer = window.setInterval(() => {
       void loadDashboard(true);
     }, 30000);
+    const pollTimer = window.setInterval(() => {
+      void pollTrips();
+    }, 5000);
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(refreshTimer);
+      window.clearInterval(pollTimer);
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, pollTrips]);
 
   async function handleAcknowledge(tripId: string) {
     try {
@@ -1311,6 +1331,16 @@ export default function DashboardPage() {
     () => trips.filter((t) => !t.driverAcknowledged && !seenTripIds.has(t._id)),
     [trips, seenTripIds]
   );
+
+  // Riasztás: kiküldött, még vissza nem igazolt, aktív fuvarok.
+  const alarmTripIds = useMemo(
+    () =>
+      trips
+        .filter((t) => !t.driverAcknowledged && (t.status === "confirmed" || t.status === "modified"))
+        .map((t) => t._id),
+    [trips]
+  );
+  const alarm = useTripAlarm(alarmTripIds);
 
   // Mark a trip as seen in the bell (but not yet acknowledged)
   const markBellSeen = useCallback((tripId: string) => {
@@ -1494,6 +1524,39 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F7FA] text-slate-800 font-sans pb-20">
+      {alarm.ringing && (
+        <div className="fixed inset-x-0 top-0 z-[200] bg-red-600 text-white shadow-2xl shadow-red-900/40 animate-pulse">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
+            <BellRing className="h-7 w-7 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-black uppercase tracking-wide">
+                Új fuvar érkezett{alarm.activeCount > 1 ? ` (${alarm.activeCount} db)` : ""}!
+              </p>
+              <p className="text-xs font-bold text-red-100">
+                {alarm.needsUnlock
+                  ? "Koppints a képernyőre a hang bekapcsolásához!"
+                  : "Igazold vissza a fuvart – addig szól a riasztás."}
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                alarm.unlock();
+                setActiveTab("trips");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="rounded-xl bg-white px-4 py-2 text-xs font-black uppercase tracking-widest text-red-700"
+            >
+              Megnézem
+            </button>
+            <button
+              onClick={alarm.mute}
+              className="rounded-xl border border-white/60 px-4 py-2 text-xs font-black uppercase tracking-widest text-white"
+            >
+              Némítás
+            </button>
+          </div>
+        </div>
+      )}
       {finalizingId && <FinalizeOverlay />}
       {openReceipt && (
         <ReceiptModal receipt={openReceipt} onClose={() => setOpenReceipt(null)} />
