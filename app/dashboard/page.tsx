@@ -1525,7 +1525,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#F4F7FA] text-slate-800 font-sans pb-20">
       {alarm.ringing && (
-        <div className="fixed inset-x-0 top-0 z-[200] bg-red-600 text-white shadow-2xl shadow-red-900/40 animate-pulse">
+        <div className="fixed inset-x-0 top-0 z-[200] bg-red-600 text-white shadow-2xl shadow-red-900/40">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
             <BellRing className="h-7 w-7 shrink-0" />
             <div className="min-w-0 flex-1">
@@ -1535,7 +1535,7 @@ export default function DashboardPage() {
               <p className="text-xs font-bold text-red-100">
                 {alarm.needsUnlock
                   ? "Koppints a képernyőre a hang bekapcsolásához!"
-                  : "Igazold vissza a fuvart – addig szól a riasztás."}
+                  : "Igazold vissza a fuvart – addig 5 percenként újra jelez."}
               </p>
             </div>
             <button

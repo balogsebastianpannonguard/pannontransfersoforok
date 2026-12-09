@@ -3,19 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /**
- * Új fuvar riasztás a Sofőr appban.
+ * Új fuvar jelzés a Sofőr appban.
  *
- * Amíg van kiküldött, de még vissza nem igazolt fuvar, néhány másodpercenként nagyon hangos
- * sziréna szól (Web Audio, teljes hangerő) és a telefon rezeg. Megszűnik, ha a sofőr
- * visszaigazolja a fuvart vagy elnémítja; új fuvar érkezésekor újra megszólal.
+ * Amíg van kiküldött, de még vissza nem igazolt fuvar, kellemes, de figyelemfelkeltő
+ * csengő-dallam szól, egyre hosszabban: 5 mp, majd 5 perc szünet, 10 mp, 5 perc szünet,
+ * utána 5 percenként 15 mp. Azonnal elhallgat, ha a sofőr visszaigazolja a fuvart vagy
+ * elnémítja; új fuvar érkezésekor elölről indul.
  *
  * A böngészők csak felhasználói érintés után engednek hangot lejátszani: a belépés gombja
  * ezt megadja, de ha az oldal közvetlenül töltődik be, az első koppintásig néma marad
  * (needsUnlock) – ilyenkor a felület felszólítja a sofőrt egy koppintásra.
  */
 
-const BURST_EVERY_MS = 4000;
-const BURST_SECONDS = 2.6;
+/** Az egymást követő jelzések hossza másodpercben; az utolsó érték ismétlődik. */
+const RING_SECONDS = [5, 10, 15];
+const PAUSE_MS = 5 * 60 * 1000;
+const UNLOCK_RETRY_MS = 1500;
 
 type AudioCtor = typeof AudioContext;
 
@@ -25,42 +28,74 @@ function getAudioCtor(): AudioCtor | null {
   return w.AudioContext || w.webkitAudioContext || null;
 }
 
-function playSiren(ctx: AudioContext) {
-  const start = ctx.currentTime + 0.02;
-  const end = start + BURST_SECONDS;
-
-  // Kompresszor + teljes hangerő: a lehető leghangosabb, torzítás nélkül.
-  const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = -6;
-  compressor.knee.value = 0;
-  compressor.ratio.value = 20;
-  compressor.attack.value = 0.001;
-  compressor.release.value = 0.05;
-  compressor.connect(ctx.destination);
+/**
+ * Csengő-dallam (harang-szerű, lecsengő hangok): három emelkedő hang és egy hosszabb
+ * záróhang, kb. 1,25 másodpercenként ismételve. Visszaad egy leállító függvényt.
+ */
+function playChime(ctx: AudioContext, seconds: number): () => void {
+  const start = ctx.currentTime + 0.03;
+  const end = start + seconds;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.0001, start);
-  master.gain.exponentialRampToValueAtTime(1, start + 0.03);
-  master.gain.setValueAtTime(1, end - 0.05);
-  master.gain.exponentialRampToValueAtTime(0.0001, end);
+  master.gain.value = 0.9;
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.ratio.value = 6;
   master.connect(compressor);
+  compressor.connect(ctx.destination);
 
-  // Két, kissé elhangolt négyszögjel 2–3 kHz körül (itt a legérzékenyebb a fül és a
-  // telefonhangszóró is itt a leghangosabb), gyorsan váltakozó két hangmagassággal.
-  for (const detune of [0, 14]) {
-    const osc = ctx.createOscillator();
-    osc.type = "square";
-    osc.detune.value = detune;
-    const step = 0.16;
-    let high = false;
-    for (let t = start; t < end; t += step) {
-      osc.frequency.setValueAtTime(high ? 3100 : 2300, t);
-      high = !high;
+  const oscillators: OscillatorNode[] = [];
+  // E-dúr hármas felfelé, majd oktáv: E5, G#5, B5, E6
+  const phrase: { at: number; freq: number; decay: number }[] = [
+    { at: 0, freq: 659.25, decay: 0.45 },
+    { at: 0.17, freq: 830.61, decay: 0.45 },
+    { at: 0.34, freq: 987.77, decay: 0.45 },
+    { at: 0.51, freq: 1318.51, decay: 0.7 },
+  ];
+  const PHRASE_SECONDS = 1.25;
+
+  for (let p = start; p < end - 0.3; p += PHRASE_SECONDS) {
+    for (const note of phrase) {
+      const t = p + note.at;
+      if (t >= end) break;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(1, t + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + note.decay);
+      env.connect(master);
+      // Alaphang + két halk felhang → harangszerű, tiszta hangszín
+      for (const [mult, level] of [
+        [1, 0.7],
+        [2, 0.2],
+        [3, 0.08],
+      ] as const) {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = note.freq * mult;
+        const g = ctx.createGain();
+        g.gain.value = level;
+        osc.connect(g);
+        g.connect(env);
+        osc.start(t);
+        osc.stop(t + note.decay + 0.05);
+        oscillators.push(osc);
+      }
     }
-    osc.connect(master);
-    osc.start(start);
-    osc.stop(end);
   }
+
+  return () => {
+    try {
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(master.gain.value, now);
+      master.gain.linearRampToValueAtTime(0, now + 0.08);
+      for (const osc of oscillators) {
+        try {
+          osc.stop(now + 0.1);
+        } catch {}
+      }
+    } catch {}
+  };
 }
 
 export function useTripAlarm(pendingTripIds: string[]) {
@@ -108,36 +143,47 @@ export function useTripAlarm(pendingTripIds: string[]) {
     };
   }, [unlock]);
 
-  // Riasztás ismétlése, amíg van el nem némított, vissza nem igazolt fuvar.
+  // Jelzés-sorozat: 5 mp → 5 perc szünet → 10 mp → 5 perc szünet → 15 mp → …
+  // A sorozat elölről indul, ha változik a csengő fuvarok köre (pl. új fuvar érkezik).
+  const activeKey = activeIds.join(",");
   useEffect(() => {
-    if (!ringing) return;
+    if (!activeKey) return;
 
-    const burst = () => {
+    let timer: number | undefined;
+    let stopSound: (() => void) | null = null;
+    let cancelled = false;
+
+    const ring = (index: number) => {
+      if (cancelled) return;
       const ctx = ensureContext();
-      if (ctx && ctx.state === "running") {
-        setNeedsUnlock(false);
-        try {
-          playSiren(ctx);
-        } catch {}
-      } else {
+      if (!ctx || ctx.state !== "running") {
+        // Még nincs feloldva a hang: jelezzük, és rövidesen újrapróbáljuk ugyanazt a kört.
         setNeedsUnlock(true);
         void ctx?.resume().catch(() => {});
+        timer = window.setTimeout(() => ring(index), UNLOCK_RETRY_MS);
+        return;
       }
+      setNeedsUnlock(false);
+      const seconds = RING_SECONDS[Math.min(index, RING_SECONDS.length - 1)];
       try {
-        navigator.vibrate?.([500, 150, 500, 150, 500, 150, 500]);
+        stopSound = playChime(ctx, seconds);
       } catch {}
+      try {
+        navigator.vibrate?.([300, 120, 300, 120, 300]);
+      } catch {}
+      timer = window.setTimeout(() => ring(index + 1), seconds * 1000 + PAUSE_MS);
     };
 
-    const first = window.setTimeout(burst, 0);
-    const timer = window.setInterval(burst, BURST_EVERY_MS);
+    timer = window.setTimeout(() => ring(0), 0);
     return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
+      cancelled = true;
+      window.clearTimeout(timer);
+      stopSound?.();
       try {
         navigator.vibrate?.(0);
       } catch {}
     };
-  }, [ringing, ensureContext]);
+  }, [activeKey, ensureContext]);
 
   /** A most csengő fuvarok elnémítása (új fuvarra újra megszólal). */
   const mute = useCallback(() => {
