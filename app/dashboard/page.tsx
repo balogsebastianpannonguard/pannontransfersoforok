@@ -78,6 +78,8 @@ interface DriverTrip {
 }
 
 interface ReceiptState {
+  /** Konfetti csak közvetlenül a lezárás után; előnézetnél nem. */
+  celebrate?: boolean;
   trip: DriverTrip;
   receiptId: string;
   issuedAt: number;
@@ -262,7 +264,7 @@ function TripCard({
       {isFinalized && (
         <div className="bg-gradient-to-r from-emerald-500 via-emerald-600 to-emerald-700 text-white text-center py-2 text-[11px] font-black tracking-widest uppercase flex items-center justify-center gap-2">
           <Stamp className="w-3.5 h-3.5" />
-          Fuvar lezárva · Hiteles e-Nyugta kiállítva
+          Út teljesítve · Fuvar lezárva
         </div>
       )}
 
@@ -297,7 +299,7 @@ function TripCard({
             ) : isFinalized ? (
               <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase">
                 <Stamp className="w-3 h-3" />
-                Lezárt · Nyugta
+                Teljesítve
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase">
@@ -491,7 +493,7 @@ function TripCard({
                   </button>
                 </div>
 
-                {/* E-Nyugta / Fuvar véglegesítése szekció */}
+                {/* Fuvar véglegesítése szekció */}
                 {trip.driverAcknowledged && (
                   <div className="mt-4 pt-4 border-t border-slate-100">
                     {(trip.status === "confirmed" || trip.status === "modified") && (
@@ -536,7 +538,7 @@ function TripCard({
                       {finalizingId === trip._id ? (
                         <div className="relative flex items-center gap-3 text-white">
                           <RefreshCw className="w-5 h-5 animate-spin" />
-                          <span>NAV hitelesítés folyamatban…</span>
+                          <span>Lezárás folyamatban…</span>
                         </div>
                       ) : (
                         <div className="relative flex items-center gap-3 text-white">
@@ -544,8 +546,8 @@ function TripCard({
                             <FileCheck2 className="w-4 h-4 text-emerald-200" />
                           </div>
                           <div className="text-left">
-                            <div className="text-[12px] font-black tracking-widest">Fuvar lezárása · e-Nyugta kiállítása</div>
-                            <div className="text-[9px] font-bold text-emerald-200 tracking-widest uppercase">NAV-hitelesített · Digitálisan aláírt · Azonnal érvényes</div>
+                            <div className="text-[12px] font-black tracking-widest">Fuvar lezárása</div>
+                            <div className="text-[9px] font-bold text-emerald-200 tracking-widest uppercase">Hiteles · Digitálisan aláírt · Azonnal érvényes</div>
                           </div>
                           <Zap className="w-4 h-4 text-yellow-300 animate-pulse ml-1" />
                         </div>
@@ -566,7 +568,7 @@ function TripCard({
                   className="sm:col-span-3 flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 py-3.5 rounded-xl text-[11px] font-black tracking-widest uppercase transition"
                 >
                   <TicketCheck className="w-4 h-4 text-emerald-600" />
-                  E-Nyugta megtekintése · {trip.receipt.id}
+                  Teljesített út megtekintése
                 </button>
               </div>
             )}
@@ -618,46 +620,6 @@ function ConfettiCannon() {
   );
 }
 
-// === QR CODE SIMULATION ===
-function QRCodeSimulated({ value }: { value: string }) {
-  const size = 7;
-  // Deterministic pattern from value hash
-  const hash = value.split('').reduce((acc, c) => (acc * 31 + c.charCodeAt(0)) | 0, 0);
-  const cells = Array.from({ length: size * size }, (_, i) => {
-    const row = Math.floor(i / size);
-    const col = i % size;
-    // Always-on corner markers
-    const isCorner = (row < 2 && col < 2) || (row < 2 && col >= size - 2) || (row >= size - 2 && col < 2);
-    const seed = (hash ^ (i * 2654435761)) >>> 0;
-    return isCorner || (seed % 3 !== 0);
-  });
-
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${size}, 1fr)`,
-        gap: '1.5px',
-        padding: '8px',
-        background: 'white',
-        borderRadius: '8px',
-        width: '80px',
-        height: '80px',
-      }}
-    >
-      {cells.map((on, i) => (
-        <div
-          key={i}
-          style={{
-            background: on ? '#064e3b' : 'white',
-            borderRadius: '1px',
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
 // === RECEIPT MODAL ===
 function ReceiptModal({
   receipt,
@@ -666,8 +628,8 @@ function ReceiptModal({
   receipt: ReceiptState;
   onClose: () => void;
 }) {
-  const { trip, receiptId, issuedAt, issuedBy } = receipt;
-  const [showConfetti, setShowConfetti] = useState(true);
+  const { trip, issuedAt, issuedBy } = receipt;
+  const [showConfetti, setShowConfetti] = useState(receipt.celebrate === true);
   const [stampVisible, setStampVisible] = useState(false);
   const [bodyVisible, setBodyVisible] = useState(false);
 
@@ -707,7 +669,7 @@ function ReceiptModal({
             </button>
 
             {/* Logo + Title */}
-            <div className="relative flex items-center gap-4 mb-6">
+            <div className="relative flex items-center gap-4 mb-4">
               <div
                 className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0"
                 style={{
@@ -719,30 +681,15 @@ function ReceiptModal({
                 <Award className="w-7 h-7 text-emerald-200" />
               </div>
               <div>
-                <p className="text-[9px] font-black tracking-[0.4em] uppercase mb-1" style={{ color: '#C9A962' }}>Pannon Transfer · NAV-Hitelesített</p>
-                <h2 className="text-2xl font-black text-white tracking-tight leading-none">e-Nyugta</h2>
+                <p className="text-[9px] font-black tracking-[0.4em] uppercase mb-1" style={{ color: '#C9A962' }}>Pannon Transfer</p>
+                <h2 className="text-2xl font-black text-white tracking-tight leading-none">Út teljesítve</h2>
                 <p className="text-[11px] font-bold text-emerald-400 mt-0.5">Hiteles · Digitálisan aláírt · Jogilag érvényes</p>
               </div>
             </div>
 
-            {/* Receipt ID + Timestamp bar */}
-            <div
-              className="relative rounded-2xl p-4 grid grid-cols-2 gap-4"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-            >
-              <div>
-                <p className="text-[9px] font-black tracking-[0.25em] uppercase mb-1.5" style={{ color: '#10b981' }}>Nyugtaszám</p>
-                <p className="text-[13px] font-black text-white font-mono tracking-wider">{receiptId}</p>
-              </div>
-              <div>
-                <p className="text-[9px] font-black tracking-[0.25em] uppercase mb-1.5" style={{ color: '#10b981' }}>Kiállítva</p>
-                <p className="text-[12px] font-bold text-slate-200">{formatTimestamp(issuedAt)}</p>
-              </div>
-              {/* Shimmer overlay */}
-              <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none">
-                <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%)', backgroundSize: '200% 100%', animation: 'shimmer 3s infinite' }} />
-              </div>
-            </div>
+            <p className="relative text-[15px] font-bold text-white leading-snug">
+              Ez az út teljesítve lett.
+            </p>
           </div>
 
           {/* === SUCCESS STAMP BANNER === */}
@@ -768,7 +715,7 @@ function ReceiptModal({
               </div>
               <div className="flex-1">
                 <p className="text-[11px] font-black tracking-widest uppercase text-emerald-400">Fuvar sikeresen lezárva</p>
-                <p className="text-[9px] font-bold text-slate-500 tracking-wide">NAV Nyugtatárba feltöltve · Digitális aláírás érvényes</p>
+                <p className="text-[9px] font-bold text-slate-500 tracking-wide">Ez az út teljesítve lett · Digitális aláírás érvényes</p>
               </div>
               <div
                 className="shrink-0 w-8 h-8 rounded-xl flex items-center justify-center"
@@ -841,7 +788,7 @@ function ReceiptModal({
             >
               <div className="px-5 py-4 flex items-center justify-between">
                 <div>
-                  <p className="text-[9px] font-black tracking-[0.3em] uppercase text-emerald-300 mb-1">Teljes díj · Áfa-tartalom: 27%</p>
+                  <p className="text-[9px] font-black tracking-[0.3em] uppercase text-emerald-300 mb-1">Teljes díj</p>
                   <p className="text-[10px] font-bold text-emerald-200">{trip.paymentMethod === 'card' ? 'Bankkártyával fizetve' : 'Banki átutalással fizetve'}</p>
                 </div>
                 <div className="text-right">
@@ -857,23 +804,13 @@ function ReceiptModal({
               <div style={{ height: '2px', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)', backgroundSize: '200% 100%', animation: 'shimmer 2s infinite' }} />
             </div>
 
-            {/* === SIGNATURE + QR === */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Signature */}
-              <div className="rounded-2xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                <p className="text-[9px] font-black tracking-widest uppercase mb-3" style={{ color: '#C9A962' }}>Kiállító</p>
-                <p className="text-[16px] font-bold text-white leading-tight" style={{ fontFamily: "'Brush Script MT', cursive, serif" }}>{issuedBy}</p>
-                <div className="mt-2 pt-2" style={{ borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
-                  <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Pannon Transfer Sofőr</p>
-                </div>
-              </div>
-              {/* QR Code */}
-              <div className="rounded-2xl p-4 flex flex-col items-center justify-center" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                <p className="text-[9px] font-black tracking-widest uppercase mb-2" style={{ color: '#C9A962' }}>DÁP QR</p>
-                <div style={{ filter: 'drop-shadow(0 0 8px rgba(16,185,129,0.4))' }}>
-                  <QRCodeSimulated value={receiptId} />
-                </div>
-                <p className="text-[8px] font-bold text-slate-500 mt-1.5 text-center">Olvasd be a NAV app-pal</p>
+            {/* === SIGNATURE === */}
+            <div className="rounded-2xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+              <p className="text-[9px] font-black tracking-widest uppercase mb-3" style={{ color: '#C9A962' }}>Teljesítette</p>
+              <p className="text-[16px] font-bold text-white leading-tight" style={{ fontFamily: "'Brush Script MT', cursive, serif" }}>{issuedBy}</p>
+              <div className="mt-2 pt-2 flex flex-wrap items-center justify-between gap-2" style={{ borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Pannon Transfer Sofőr</p>
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Lezárva: {formatTimestamp(issuedAt)}</p>
               </div>
             </div>
 
@@ -908,15 +845,12 @@ function ReceiptModal({
                     <p className="text-[10px] font-black tracking-widest uppercase text-emerald-400">Digitálisan hitelesítve</p>
                   </div>
                   <p className="text-[9px] font-bold text-slate-500 leading-relaxed">
-                    Bizonylatazonosító: <span className="font-mono text-slate-400">{receiptId}</span>
-                  </p>
-                  <p className="text-[9px] font-bold text-slate-500 leading-relaxed">
                     Hash: <span className="font-mono text-slate-400">{trip._id.slice(-16).toUpperCase()}</span>
                   </p>
                 </div>
               </div>
 
-              {/* NAV Barcode */}
+              {/* Barcode */}
               <div className="mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 <div className="flex items-center justify-center gap-[1.5px] h-8 mb-2 opacity-50">
                   {BARCODE_SEGMENTS.map((s) => (
@@ -924,8 +858,7 @@ function ReceiptModal({
                   ))}
                 </div>
                 <p className="text-[8px] font-bold text-slate-600 text-center tracking-widest uppercase">
-                  Ez a bizonylat a NAV előírásainak megfelelő elektronikus hitelesítéssel jött létre.
-                  A 2007. évi CXXVII. tv. (Áfa tv.) alapján érvényes e-Nyugta. Nem módosítható.
+                  Ez az út teljesítve lett. A lezárt fuvar adatai nem módosíthatók.
                 </p>
               </div>
             </div>
@@ -974,8 +907,8 @@ function ReceiptModal({
 const FINALIZE_STEPS = [
   { icon: Wifi, label: 'Titkosított kapcsolat felépítése', sub: 'TLS 1.3 · AES-256', color: '#60a5fa', duration: 900 },
   { icon: Lock, label: 'XML aláírás generálása', sub: 'RSA-2048 · SHA-256 hash', color: '#a78bfa', duration: 800 },
-  { icon: ShieldCheck, label: 'NAV szerverre küldés', sub: 'Online Számla API v3.0', color: '#C9A962', duration: 1000 },
-  { icon: Award, label: 'Hitelesítés sikeres!', sub: 'e-Nyugta jogilag érvényes', color: '#10b981', duration: 0 },
+  { icon: ShieldCheck, label: 'Adatok rögzítése', sub: 'Pannon Transfer rendszer', color: '#C9A962', duration: 1000 },
+  { icon: Award, label: 'Hitelesítés sikeres!', sub: 'Az út teljesítve lett', color: '#10b981', duration: 0 },
 ];
 
 function FinalizeOverlay() {
@@ -1089,7 +1022,7 @@ function FinalizeOverlay() {
             className="text-2xl font-black text-white tracking-tight mb-2"
             style={{ textShadow: `0 0 20px ${currentStep.color}80` }}
           >
-            {step < FINALIZE_STEPS.length - 1 ? 'NAV Hitelesítés…' : 'Hitelesítve!'}
+            {step < FINALIZE_STEPS.length - 1 ? 'Hitelesítés…' : 'Hitelesítve!'}
           </h3>
           <p
             className="text-sm font-bold uppercase tracking-widest mb-1"
@@ -1166,7 +1099,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"trips" | "waybills" | "attendance" | "holidays">("trips");
+  const [activeTab, setActiveTab] = useState<"trips" | "completed" | "waybills" | "attendance" | "holidays">("trips");
   // Track trip IDs we've already seen/notified about (to manage bell badge)
   const [seenTripIds, setSeenTripIds] = useState<Set<string>>(new Set());
   const [isBellOpen, setIsBellOpen] = useState(false);
@@ -1279,7 +1212,7 @@ export default function DashboardPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.trip) {
-        throw new Error(data?.error || "A nyugta kiállítása sikertelen");
+        throw new Error(data?.error || "A fuvar lezárása sikertelen");
       }
 
       const completedTrip: DriverTrip = data.trip;
@@ -1287,13 +1220,14 @@ export default function DashboardPage() {
         current.map((trip) => (trip._id === tripId ? completedTrip : trip))
       );
       setOpenReceipt({
+        celebrate: true,
         trip: completedTrip,
         receiptId: data.receipt.id,
         issuedAt: data.receipt.issuedAt,
         issuedBy: data.receipt.issuedBy,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "A nyugta kiállítása sikertelen");
+      setError(err instanceof Error ? err.message : "A fuvar lezárása sikertelen");
     } finally {
       setFinalizingId(null);
     }
@@ -1317,12 +1251,12 @@ export default function DashboardPage() {
   }
 
   const acknowledgedCount = useMemo(
-    () => trips.filter((trip) => trip.driverAcknowledged).length,
+    () => trips.filter((trip) => trip.driverAcknowledged && trip.status !== "completed").length,
     [trips]
   );
 
   const completedCount = useMemo(
-    () => trips.filter((trip) => trip.status === "completed" && !!trip.receipt).length,
+    () => trips.filter((trip) => trip.status === "completed").length,
     [trips]
   );
 
@@ -1360,9 +1294,18 @@ export default function DashboardPage() {
     }
   }, [isBellOpen]);
 
+  // Teljesített (lezárt) utak külön fülön gyűlnek, legutóbb lezárt elöl.
+  const completedTrips = useMemo(
+    () =>
+      trips
+        .filter((t) => t.status === "completed")
+        .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)),
+    [trips]
+  );
+
   // Sorted trips: unacknowledged NEW ones first, then rest by pickupDate desc
   const sortedTrips = useMemo(() => {
-    return [...trips].sort((a, b) => {
+    return trips.filter((t) => t.status !== "completed").sort((a, b) => {
       const aNew = !a.driverAcknowledged;
       const bNew = !b.driverAcknowledged;
       if (aNew && !bNew) return -1;
@@ -1385,7 +1328,7 @@ export default function DashboardPage() {
               Kiküldött utak
             </p>
             <p className="text-2xl sm:text-3xl font-black text-slate-900">
-              {trips.length}
+              {sortedTrips.length}
               <span className="text-sm text-slate-400 font-bold ml-1">db</span>
             </p>
           </div>
@@ -1398,15 +1341,19 @@ export default function DashboardPage() {
               <span className="text-sm text-slate-400 font-bold ml-1">db</span>
             </p>
           </div>
-          <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100">
+          <button
+            type="button"
+            onClick={() => setActiveTab("completed")}
+            className="text-left bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 hover:border-emerald-300 transition"
+          >
             <p className="text-[10px] font-black tracking-widest text-emerald-500 uppercase mb-2 flex items-center gap-1">
-              <Stamp className="w-3 h-3" /> Lezárt
+              <Stamp className="w-3 h-3" /> Teljesített
             </p>
             <p className="text-2xl sm:text-3xl font-black text-emerald-700">
               {completedCount}
               <span className="text-sm text-emerald-400 font-bold ml-1">db</span>
             </p>
-          </div>
+          </button>
         </div>
 
         <div className="flex items-center justify-between mb-6">
@@ -1434,7 +1381,7 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {trips.length === 0 ? (
+        {sortedTrips.length === 0 ? (
           <div className="bg-white rounded-3xl p-10 text-center shadow-sm border border-slate-100">
             <div className="w-16 h-16 rounded-full bg-slate-50 border border-slate-100 mx-auto flex items-center justify-center mb-4">
               <MapPin className="w-6 h-6 text-slate-400" />
@@ -1470,6 +1417,68 @@ export default function DashboardPage() {
                 finalizingId={finalizingId}
                 isNew={!seenTripIds.has(trip._id) && !trip.driverAcknowledged}
               />
+            ))}
+          </div>
+        )}
+      </>
+    );
+  } else if (activeTab === "completed") {
+    mainContent = (
+      <>
+        <div className="mb-6">
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight">Teljesített utak</h2>
+          <p className="text-xs font-semibold text-slate-500 mt-1">
+            Itt gyűlnek a lezárt, teljesített fuvarjaid. Koppints egyre a részletek megtekintéséhez.
+          </p>
+        </div>
+        {completedTrips.length === 0 ? (
+          <div className="bg-white rounded-3xl p-10 text-center shadow-sm border border-slate-100">
+            <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-100 mx-auto flex items-center justify-center mb-4">
+              <CheckCheck className="w-6 h-6 text-emerald-500" />
+            </div>
+            <h3 className="text-lg font-black text-slate-800 mb-2">Még nincs teljesített utad</h3>
+            <p className="text-sm text-slate-500 font-medium max-w-sm mx-auto">
+              Amint lezársz egy fuvart, itt fog megjelenni.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {completedTrips.map((trip) => (
+              <button
+                key={trip._id}
+                type="button"
+                onClick={() =>
+                  setOpenReceipt({
+                    trip,
+                    receiptId: trip.receipt?.id || "",
+                    issuedAt: trip.receipt?.issuedAt || trip.completedAt || 0,
+                    issuedBy: trip.receipt?.issuedBy || trip.assignedDriverName || user?.name || "",
+                  })
+                }
+                className="w-full text-left bg-white rounded-3xl p-5 shadow-sm border border-emerald-100 hover:border-emerald-300 hover:shadow-md transition"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black tracking-widest text-slate-400 uppercase mb-1">#{trip.bookingCode}</p>
+                    <p className="text-lg font-black text-slate-900 leading-tight">
+                      {formatHuDateShort(trip.pickupDate)} · {trip.pickupTime}
+                    </p>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase">
+                    <CheckCheck className="w-3 h-3" />
+                    Teljesítve
+                  </span>
+                </div>
+                <div className="mt-3 space-y-1 text-[13px] font-bold text-slate-700">
+                  <p className="truncate">{trip.fromAddress}</p>
+                  <p className="truncate text-slate-500">→ {trip.toAddress}</p>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-bold text-slate-500">
+                  <span>{trip.travelerName}</span>
+                  <span>{trip.travelers} fő</span>
+                  {trip.completedAt ? <span>Lezárva: {formatTimestamp(trip.completedAt)}</span> : null}
+                </div>
+              </button>
             ))}
           </div>
         )}
@@ -1613,6 +1622,26 @@ export default function DashboardPage() {
               >
                 <MapPin className={`w-5 h-5 ${activeTab === "trips" ? "text-[#111827]" : "text-slate-400"}`} />
                 Kiosztott utak
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab("completed");
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-bold transition-all ${
+                  activeTab === "completed"
+                    ? "bg-[#C9A962] text-[#111827] shadow-lg shadow-[#C9A962]/20"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <CheckCheck className={`w-5 h-5 ${activeTab === "completed" ? "text-[#111827]" : "text-slate-400"}`} />
+                Teljesített utak
+                {completedTrips.length > 0 && (
+                  <span className={`ml-auto text-[11px] font-black ${activeTab === "completed" ? "text-[#111827]" : "text-slate-400"}`}>
+                    {completedTrips.length}
+                  </span>
+                )}
               </button>
 
               <button

@@ -73,7 +73,7 @@ export async function POST(
             timestamp: now,
             action: "trip_completed",
             actor: driverEmail,
-            details: `${driverName} lezarta a fuvar es e-nyugtat kiallitotta. Nyugta azonosito: ${receiptId}`,
+            details: `${driverName} lezárta a fuvart, az út teljesítve. Azonosító: ${receiptId}`,
           },
         },
       } as any,
@@ -148,7 +148,7 @@ export async function POST(
     });
   } catch (error) {
     return NextResponse.json(
-      { error: "A nyugta kiallitasa sikertelen" },
+      { error: "A fuvar lezárása sikertelen" },
       { status: 500 }
     );
   }
