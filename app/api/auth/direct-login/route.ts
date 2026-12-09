@@ -3,7 +3,7 @@ import { SignJWT } from "jose";
 import { findStaffUserByDirectLoginToken } from "@/lib/staff-direct-login";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { driverAppBlockMessage, getDriverAppBlock } from "@/lib/driver-app-access";
 import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +33,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (await isDriverAppAccessDisabled(staffUser._id)) {
-      await logDriverActivity({ driverId: staffUser._id, driverEmail: staffUser.email, driverName: staffUser.name || "", category: "auth", action: "login.disabled", label: "Belépési kísérlet (egyedi link) elutasítva – a Sofőr app hozzáférés ki van kapcsolva", source: "server", userAgent: userAgentOf(request) });
-      return NextResponse.json({ success: false, message: DRIVER_APP_DISABLED_MESSAGE }, { status: 403 });
+    const block = await getDriverAppBlock(staffUser._id);
+    if (block) {
+      await logDriverActivity({
+        driverId: staffUser._id,
+        driverEmail: staffUser.email,
+        driverName: staffUser.name || "",
+        category: "auth",
+        action: block === "device" ? "login.device_denied" : "login.disabled",
+        label:
+          block === "device"
+            ? "Belépési kísérlet (egyedi link) elutasítva – nem a kijelölt készülékről próbálkozott"
+            : "Belépési kísérlet (egyedi link) elutasítva – a Sofőr app hozzáférés ki van kapcsolva",
+        source: "server",
+        userAgent: userAgentOf(request),
+      });
+      return NextResponse.json({ success: false, message: driverAppBlockMessage(block) }, { status: 403 });
     }
 
     const payload = {

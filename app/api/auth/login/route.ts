@@ -5,6 +5,15 @@ import { SignJWT } from "jose";
 import { verifyJelenletiPassword } from "@/lib/jelenleti-auth";
 import { DRIVER_APP_DISABLED_MESSAGE, isDisabledStaffDoc } from "@/lib/driver-app-access";
 import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
+import { cookies } from "next/headers";
+import {
+  DEVICE_COOKIE,
+  DEVICE_LOCK_MESSAGE,
+  deviceCookieOptions,
+  isDeviceAllowed,
+  isDeviceLockOn,
+  matchingDeviceId,
+} from "@/lib/device-lock";
 
 export async function POST(req: Request) {
   try {
@@ -104,6 +113,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
     }
 
+    // Készülékzár: jó jelszóval is csak a párosított készülékről lehet belépni.
+    const deviceCookie = (await cookies()).get(DEVICE_COOKIE)?.value;
+    if (!isDeviceAllowed(user, deviceCookie)) {
+      await logDriverActivity({
+        ...who,
+        category: "auth",
+        action: "login.device_denied",
+        label: "Belépési kísérlet elutasítva – nem a kijelölt készülékről próbálkozott (jó jelszóval)",
+        source: "server",
+        userAgent: ua,
+      });
+      return NextResponse.json({ error: DEVICE_LOCK_MESSAGE }, { status: 403 });
+    }
+    const lockedDeviceId = isDeviceLockOn(user) ? matchingDeviceId(user, deviceCookie) : null;
+
     await logDriverActivity({
       ...who,
       category: "auth",
@@ -119,12 +143,26 @@ export async function POST(req: Request) {
       { $set: { lastLoginAt: new Date() } }
     );
 
-    return await createSession({
+    if (lockedDeviceId) {
+      await db
+        .collection("staff_users")
+        .updateOne(
+          { _id: user._id, "driverAppDevices.id": lockedDeviceId },
+          { $set: { "driverAppDevices.$.lastSeenAt": Date.now() } }
+        );
+    }
+
+    const sessionResponse = await createSession({
       id: user._id.toString(),
       email: user.email,
       name: user.name,
       role: user.role,
     });
+    // A készülék sütijét minden belépéskor megújítjuk, hogy ne járjon le.
+    if (lockedDeviceId && deviceCookie) {
+      sessionResponse.cookies.set(DEVICE_COOKIE, deviceCookie, deviceCookieOptions());
+    }
+    return sessionResponse;
   } catch (error: any) {
     console.error("Login hiba:", error);
     return NextResponse.json({ error: "Belső szerverhiba történt." }, { status: 500 });
