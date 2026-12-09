@@ -368,7 +368,7 @@ function StopListField({
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.6fr)_140px_140px]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.6fr)_130px_130px]">
               <input
                 type="text"
                 value={item.address}
@@ -635,7 +635,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
+      <div className="grid grid-cols-1 gap-6">
         <section
           id="waybill-form"
           className="overflow-hidden rounded-[30px] border border-slate-100 bg-white shadow-sm"
@@ -676,8 +676,8 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6 p-5 sm:p-6">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div className="rounded-[26px] border border-slate-200 bg-slate-50/70 p-4 sm:p-5 lg:col-span-2">
+            <div className="grid grid-cols-1 gap-4">
+              <div className="rounded-[26px] border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
                 <div className="mb-4 flex items-center gap-3">
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-[#0B1A2A] shadow-sm">
                     <MapPinned className="h-5 w-5" />
@@ -690,7 +690,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <TextField
                     label="Indulás helye"
                     value={form.startLocation}
@@ -776,18 +776,18 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                   </div>
                 </div>
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-2xl border border-[#E7D9B1] bg-white px-4 py-3">
                     <p className="text-xs font-bold text-slate-500">Sofőr neve</p>
                     <p className="text-sm font-black text-slate-900">{user?.name || "-"}</p>
                   </div>
-                  <div className="rounded-2xl border border-[#E7D9B1] bg-white px-4 py-3">
+                  <div className="min-w-0 rounded-2xl border border-[#E7D9B1] bg-white px-4 py-3">
                     <p className="text-xs font-bold text-slate-500">Sofőr email</p>
-                    <p className="break-all text-sm font-black text-slate-900">
+                    <p className="break-words text-sm font-black text-slate-900 [overflow-wrap:anywhere]">
                       {user?.email || "-"}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-[#E7D9B1] bg-white px-4 py-3">
+                  <div className="rounded-2xl border border-[#E7D9B1] bg-white px-4 py-3 sm:col-span-2">
                     <p className="text-xs font-bold text-slate-500">Lap állapota</p>
                     <p className="text-sm font-black text-[#0B1A2A]">
                       {editingId ? "Mentett lap szerkesztése" : "Új menetlevél"}
@@ -797,7 +797,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               <StopListField
                 title="Felvételi címek"
                 icon={<Route className="h-5 w-5" />}
@@ -834,7 +834,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <TextField
                   label="Érkezés időpontja"
                   type="time"
@@ -915,7 +915,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
                 label="adBlue"
                 value={form.adBlue}
