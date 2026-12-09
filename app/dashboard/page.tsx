@@ -1425,7 +1425,7 @@ export default function DashboardPage() {
   } else if (activeTab === "completed") {
     mainContent = (
       <>
-        <div className="mb-6">
+        <div className="mb-6 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100">
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">Teljesített utak</h2>
           <p className="text-xs font-semibold text-slate-500 mt-1">
             Itt gyűlnek a lezárt, teljesített fuvarjaid. Koppints egyre a részletek megtekintéséhez.
