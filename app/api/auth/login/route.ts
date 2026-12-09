@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { verifyJelenletiPassword } from "@/lib/jelenleti-auth";
 import { DRIVER_APP_DISABLED_MESSAGE, isDisabledStaffDoc } from "@/lib/driver-app-access";
+import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
 
 export async function POST(req: Request) {
   try {
@@ -48,17 +49,30 @@ export async function POST(req: Request) {
     const { db } = await connectToDatabase();
     const user = await db.collection("staff_users").findOne({ email: email.toLowerCase() });
 
+    const ua = userAgentOf(req);
     if (!user) {
+      await logDriverActivity({
+        driverEmail: String(email),
+        category: "auth",
+        action: "login.unknown_email",
+        label: "Sikertelen belépési kísérlet – ismeretlen e-mail cím",
+        detail: String(email),
+        source: "server",
+        userAgent: ua,
+      });
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
     }
+    const who = { driverId: user._id.toString(), driverEmail: String(user.email || email), driverName: String(user.name || "") };
 
     // Sofőr appba csak sofőr és admin tudjon belépni (opcionális, de jó)
     if (user.role !== "driver" && user.role !== "admin") {
+      await logDriverActivity({ ...who, category: "auth", action: "login.role_denied", label: "Belépési kísérlet elutasítva – nem sofőr vagy admin fiók", source: "server", userAgent: ua });
       return NextResponse.json({ error: "Nincs jogosultsága a Sofőr Modulhoz!" }, { status: 403 });
     }
 
     // Admin által kikapcsolt Sofőr app hozzáférés: semmilyen jelszóval nem léphet be.
     if (isDisabledStaffDoc(user)) {
+      await logDriverActivity({ ...who, category: "auth", action: "login.disabled", label: "Belépési kísérlet elutasítva – a Sofőr app hozzáférés ki van kapcsolva", source: "server", userAgent: ua });
       return NextResponse.json({ error: DRIVER_APP_DISABLED_MESSAGE }, { status: 403 });
     }
 
@@ -69,6 +83,7 @@ export async function POST(req: Request) {
     // 3a. Saját (Sofőr app) jelszó
     const hashToCompare = user.passwordHash || user.hashedPassword;
     let isValidPassword = false;
+    let viaAttendance = false;
     if (hashToCompare && activeHere) {
       isValidPassword = await bcrypt.compare(password, hashToCompare);
     }
@@ -77,16 +92,36 @@ export async function POST(req: Request) {
     //     (akkor is, ha a Sofőr appban még nem állított be jelszót / nem aktivált).
     if (!isValidPassword && !explicitlyBlocked) {
       isValidPassword = await verifyJelenletiPassword(email, password);
+      viaAttendance = isValidPassword;
     }
 
     if (!isValidPassword) {
       // Csak a ténylegesen letiltott fiók kapjon "nem aktív" üzenetet; a még nem aktivált,
       // de a Jelenléti ív jelszavával belépni jogosult sofőr rossz jelszónál a szokásos hibát kapja.
+      await logDriverActivity({
+        ...who,
+        category: "auth",
+        action: explicitlyBlocked ? "login.blocked" : "login.wrong_password",
+        label: explicitlyBlocked
+          ? "Belépési kísérlet elutasítva – a fiók nem aktív vagy felfüggesztett"
+          : "Sikertelen belépés – hibás jelszó",
+        source: "server",
+        userAgent: ua,
+      });
       if (explicitlyBlocked) {
         return NextResponse.json({ error: "A fiók nem aktív vagy felfüggesztett!" }, { status: 403 });
       }
       return NextResponse.json({ error: "Helytelen e-mail cím vagy jelszó!" }, { status: 401 });
     }
+
+    await logDriverActivity({
+      ...who,
+      category: "auth",
+      action: "login.success",
+      label: viaAttendance ? "Belépett a Sofőr appba (Jelenléti ív jelszóval)" : "Belépett a Sofőr appba (saját jelszóval)",
+      source: "server",
+      userAgent: ua,
+    });
 
     // Update last login
     await db.collection("staff_users").updateOne(

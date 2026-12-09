@@ -5,6 +5,7 @@ import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
 import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { logDriverActivity } from "@/lib/activity-log";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -92,6 +93,8 @@ export async function POST(
         { $set: { status: "on_route", updatedAt: now } }
       );
     }
+
+    await logDriverActivity({ driverId, driverEmail, driverName, category: "trip", action: "trip.started", label: "Elindította a fuvart", detail: `#${String(updatedTrip.bookingCode || "")} · ${String(updatedTrip.pickupDate || "")} ${String(updatedTrip.pickupTime || "")} · ${String(updatedTrip.fromAddress || "")} → ${String(updatedTrip.toAddress || "")}`, source: "server" });
 
     return NextResponse.json({
       success: true,

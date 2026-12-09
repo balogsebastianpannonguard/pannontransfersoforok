@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
 import { isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -214,6 +215,17 @@ export async function POST(request: NextRequest) {
 
     const { db } = await connectToDatabase();
     const insertResult = await db.collection(WAYBILL_COLLECTION).insertOne(waybill);
+    await logDriverActivity({
+      driverId: session.id,
+      driverEmail: session.email,
+      driverName: session.name,
+      category: "waybill",
+      action: "waybill.saved",
+      label: "Menetlevelet mentett és lezárt",
+      detail: [waybill.licensePlate, waybill.companyName, waybill.bookingCode ? `#${waybill.bookingCode}` : "", `${waybill.startDate} ${waybill.startTime}`, `viteldíj: ${waybill.fareAmount}`].filter(Boolean).join(" · "),
+      source: "server",
+      userAgent: userAgentOf(request),
+    });
 
     return NextResponse.json({
       success: true,

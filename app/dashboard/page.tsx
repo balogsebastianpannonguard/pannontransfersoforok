@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTripAlarm } from "./use-trip-alarm";
+import { installActivityTracking, trackActivity } from "@/lib/activity-client";
 import {
   Award,
   BellRing,
@@ -217,6 +218,7 @@ function TripCard({
 
   return (
     <section
+      data-track-context={`#${trip.bookingCode}`}
       className={`relative rounded-3xl shadow-sm border overflow-hidden transition-all duration-500 ${
         !trip.driverAcknowledged
           ? "border-amber-400/60 shadow-amber-200/40"
@@ -270,6 +272,7 @@ function TripCard({
 
       <div className="p-5 sm:p-6 relative z-10">
         <div
+          data-track={isFinalized ? undefined : isExpanded ? "Fuvar részleteinek bezárása" : "Fuvar részleteinek megnyitása"}
           className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 cursor-pointer group"
           onClick={() => {
             if (!isFinalized) {
@@ -1087,6 +1090,13 @@ function FinalizeOverlay() {
 }
 
 const DASHBOARD_TABS = ["trips", "completed", "waybills", "attendance", "holidays"] as const;
+const DASHBOARD_TAB_LABELS: Record<(typeof DASHBOARD_TABS)[number], string> = {
+  trips: "Kiosztott utak",
+  completed: "Teljesített utak",
+  waybills: "Menetlevelek",
+  attendance: "Jelenléti ív",
+  holidays: "Szabadságok",
+};
 type DashboardTab = (typeof DASHBOARD_TABS)[number];
 
 export default function DashboardPage() {
@@ -1108,6 +1118,7 @@ export default function DashboardPage() {
   // ugyanoda tér vissza a sofőr, nem a Kiosztott utakra.
   const setActiveTab = useCallback((tab: DashboardTab) => {
     setActiveTabState(tab);
+    trackActivity("navigation", "tab.open", `Megnyitotta: ${DASHBOARD_TAB_LABELS[tab]}`);
     try {
       window.history.replaceState(null, "", tab === "trips" ? window.location.pathname : `#${tab}`);
     } catch {}
@@ -1298,6 +1309,25 @@ export default function DashboardPage() {
   );
   const alarm = useTripAlarm(alarmTripIds);
 
+  // Tevékenységnapló: minden kattintás, az app megnyitása/háttérbe kerülése.
+  useEffect(() => {
+    const uninstall = installActivityTracking();
+    trackActivity("session", "app.opened", "Megnyitotta a Sofőr appot");
+    return uninstall;
+  }, []);
+
+  // Napló: új, visszaigazolásra váró fuvar jelent meg a sofőrnél (megszólal a jelzés).
+  const alarmKey = alarmTripIds.join(",");
+  useEffect(() => {
+    if (!alarmKey) return;
+    const codes = trips
+      .filter((t) => alarmKey.split(",").includes(t._id))
+      .map((t) => `#${t.bookingCode}`)
+      .join(", ");
+    trackActivity("alarm", "alarm.ringing", "Új fuvar jelzés jelent meg nála (visszaigazolásra vár)", codes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alarmKey]);
+
   // Mark a trip as seen in the bell (but not yet acknowledged)
   const markBellSeen = useCallback((tripId: string) => {
     setSeenTripIds((prev) => new Set([...prev, tripId]));
@@ -1477,6 +1507,8 @@ export default function DashboardPage() {
                     issuedBy: trip.receipt?.issuedBy || trip.assignedDriverName || user?.name || "",
                   })
                 }
+                data-track="Teljesített út előnézetének megnyitása"
+                data-track-context={`#${trip.bookingCode}`}
                 className="w-full text-left bg-white rounded-3xl p-5 shadow-sm border border-emerald-100 hover:border-emerald-300 hover:shadow-md transition"
               >
                 <div className="flex items-start justify-between gap-3">

@@ -4,6 +4,7 @@ import { findStaffUserByDirectLoginToken } from "@/lib/staff-direct-login";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (await isDriverAppAccessDisabled(staffUser._id)) {
+      await logDriverActivity({ driverId: staffUser._id, driverEmail: staffUser.email, driverName: staffUser.name || "", category: "auth", action: "login.disabled", label: "Belépési kísérlet (egyedi link) elutasítva – a Sofőr app hozzáférés ki van kapcsolva", source: "server", userAgent: userAgentOf(request) });
       return NextResponse.json({ success: false, message: DRIVER_APP_DISABLED_MESSAGE }, { status: 403 });
     }
 
@@ -53,6 +55,8 @@ export async function POST(request: NextRequest) {
       .setIssuedAt()
       .setExpirationTime("100y")
       .sign(secret);
+
+    await logDriverActivity({ driverId: staffUser._id, driverEmail: staffUser.email, driverName: staffUser.name || "", category: "auth", action: "login.success", label: "Belépett a Sofőr appba (egyedi belépési linkkel)", source: "server", userAgent: userAgentOf(request) });
 
     const { db } = await connectToDatabase();
     await db

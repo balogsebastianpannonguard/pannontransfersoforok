@@ -5,6 +5,7 @@ import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
 import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
+import { logDriverActivity } from "@/lib/activity-log";
 
 const AUTH_SECRET = new TextEncoder().encode(
   process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025"
@@ -68,6 +69,8 @@ export async function POST(
     if (!updatedTrip) {
       return NextResponse.json({ error: "A fuvar nem talalhato" }, { status: 404 });
     }
+
+    await logDriverActivity({ driverId, driverEmail, driverName, category: "trip", action: "trip.acknowledged", label: "Visszaigazolta a fuvart", detail: `#${String(updatedTrip.bookingCode || "")} · ${String(updatedTrip.pickupDate || "")} ${String(updatedTrip.pickupTime || "")} · ${String(updatedTrip.fromAddress || "")} → ${String(updatedTrip.toAddress || "")}`, source: "server" });
 
     return NextResponse.json({
       success: true,
