@@ -6,7 +6,9 @@ import {
   FileCheck2,
   FolderOpen,
   MapPinned,
-  Pencil,
+  Eye,
+  Lock,
+  X,
   Plus,
   RefreshCw,
   Route,
@@ -243,32 +245,6 @@ function stopPreview(stop: SavedRouteStop) {
   if (stop.time) parts.push(stop.time);
   if (typeof stop.km === "number" && Number.isFinite(stop.km)) parts.push(`${stop.km} km`);
   return parts.filter(Boolean).join(" • ");
-}
-
-function normalizeStopsFromRecord(
-  stops?: SavedRouteStop[],
-  fallbackAddresses?: string[]
-): RouteStop[] {
-  if (Array.isArray(stops) && stops.length > 0) {
-    return stops.map((stop) => ({
-      address: stop.address || "",
-      time: stop.time || "",
-      km:
-        typeof stop.km === "number" && Number.isFinite(stop.km)
-          ? String(stop.km)
-          : "",
-    }));
-  }
-
-  if (Array.isArray(fallbackAddresses) && fallbackAddresses.length > 0) {
-    return fallbackAddresses.map((address) => ({
-      address,
-      time: "",
-      km: "",
-    }));
-  }
-
-  return [createEmptyStop()];
 }
 
 function TextField({
@@ -551,50 +527,8 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
     [user]
   );
 
-  const applyWaybillToForm = useCallback((waybill: WaybillRecord) => {
-    setEditingId(waybill._id);
-    setForm({
-      startDate: waybill.startDate || waybill.entryDateTime.slice(0, 10),
-      deviationStatus: waybill.deviationStatus,
-      licensePlate: waybill.licensePlate,
-      startLocation: waybill.startLocation || waybill.startBaseLocation || "",
-      startTime: waybill.startTime || "",
-      startKm: waybill.startKm ? String(waybill.startKm) : "",
-      pickupStops: normalizeStopsFromRecord(waybill.pickupStops, waybill.pickupAddresses),
-      destinationStops: normalizeStopsFromRecord(
-        waybill.destinationStops,
-        waybill.destinationAddresses || (waybill.endBaseLocation ? [waybill.endBaseLocation] : [])
-      ),
-      endTime: waybill.endTime || "",
-      endKm: waybill.endKm ? String(waybill.endKm) : "",
-      transportedPassengers: String(waybill.transportedPassengers ?? 0),
-      transportedPackages: String(waybill.transportedPackages ?? 0),
-      fareAmount: String(waybill.fareAmount ?? 0),
-      farePaymentMethod: waybill.farePaymentMethod,
-      electronicInvoice: waybill.electronicInvoice,
-      fuelLiters: String(waybill.fuelLiters ?? 0),
-      parkingCardBalance: String(waybill.parkingCardBalance ?? 0),
-      washCardBalance: String(waybill.washCardBalance ?? 0),
-      adBlue: waybill.adBlue,
-      notes: waybill.notes,
-      companyName: waybill.companyName || "",
-      bookingId: waybill.bookingId || "",
-      bookingCode: waybill.bookingCode || "",
-      driverName: waybill.driverName,
-      driverEmail: waybill.driverEmail,
-    });
-  }, []);
-
-  const handleEdit = (waybill: WaybillRecord) => {
-    setSuccess(null);
-    setError(null);
-    applyWaybillToForm(waybill);
-
-    document.getElementById("waybill-form")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  };
+  // A mentett menetlevél lezárt: csak előnézetben nyitható meg, nem szerkeszthető.
+  const [previewWaybill, setPreviewWaybill] = useState<WaybillRecord | null>(null);
 
   const updateFormValue = (key: keyof WaybillFormState, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -676,7 +610,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
         savedWaybill,
         ...current.filter((item) => item._id !== savedWaybill._id),
       ]);
-      setSuccess("A menetlevél mentve lett, az űrlap új alaphelyzetre állt.");
+      setSuccess("A menetlevél mentve és lezárva. Ezután már csak megtekinthető.");
       resetForm(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "A menetlevél mentése nem sikerült");
@@ -684,6 +618,51 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
       setIsSaving(false);
     }
   };
+
+  const previewRows: [string, string][] = previewWaybill
+    ? [
+        ["Cég neve (akit viszünk)", previewWaybill.companyName || "–"],
+        ["Foglalás", previewWaybill.bookingCode ? `#${previewWaybill.bookingCode}` : "–"],
+        ["Sofőr", previewWaybill.driverName || "–"],
+        ["Rendszám", previewWaybill.licensePlate || "–"],
+        ["Indulás dátuma", previewWaybill.startDate || previewWaybill.entryDateTime.slice(0, 10) || "–"],
+        ["Indulás helye", previewWaybill.startLocation || previewWaybill.startBaseLocation || "–"],
+        ["Indulás időpontja", previewWaybill.startTime || "–"],
+        ["Indulási km óra állás", previewWaybill.startKm ? `${previewWaybill.startKm} km` : "–"],
+        ["Eltérés", previewWaybill.deviationStatus === "deviation" ? "Eltérés" : "Ok"],
+        [
+          "Felvételi címek",
+          previewWaybill.pickupStops?.map(stopPreview).join("\n") ||
+            previewWaybill.pickupAddresses?.filter(Boolean).join("\n") ||
+            "–",
+        ],
+        [
+          "Célállomások",
+          previewWaybill.destinationStops?.map(stopPreview).join("\n") ||
+            previewWaybill.destinationAddresses?.filter(Boolean).join("\n") ||
+            previewWaybill.endBaseLocation ||
+            "–",
+        ],
+        ["Érkezés időpontja", previewWaybill.endTime || "–"],
+        ["Érkezési km óra állás", previewWaybill.endKm ? `${previewWaybill.endKm} km` : "–"],
+        [
+          "Megtett távolság",
+          previewWaybill.startKm && previewWaybill.endKm && previewWaybill.endKm >= previewWaybill.startKm
+            ? `${previewWaybill.endKm - previewWaybill.startKm} km`
+            : "–",
+        ],
+        ["Szállított utasok", String(previewWaybill.transportedPassengers ?? 0)],
+        ["Szállított csomagok", String(previewWaybill.transportedPackages ?? 0)],
+        ["Viteldíj", String(previewWaybill.fareAmount ?? 0)],
+        ["Fizetési mód", previewWaybill.farePaymentMethod || "–"],
+        ["Elektronikus számla", previewWaybill.electronicInvoice === "no" ? "Nem" : "Igen"],
+        ["Tankolt üzemanyag", `${previewWaybill.fuelLiters ?? 0} liter`],
+        ["Parkolókártya egyenleg", String(previewWaybill.parkingCardBalance ?? 0)],
+        ["Mosókártya egyenleg", String(previewWaybill.washCardBalance ?? 0)],
+        ["adBlue", previewWaybill.adBlue || "–"],
+        ["Megjegyzés", previewWaybill.notes || "–"],
+      ]
+    : [];
 
   if (isLoading) {
     return (
@@ -696,6 +675,59 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
 
   return (
     <div className="mt-1 space-y-6">
+      {previewWaybill && (
+        <div
+          className="fixed inset-0 z-[150] flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setPreviewWaybill(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menetlevél előnézet"
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[30px] bg-white shadow-2xl sm:max-w-lg sm:rounded-[30px]"
+          >
+            <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#0B1A2A] via-[#10263F] to-[#0F1D31] px-5 py-5 text-white">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.24em] text-[#C9A962]">
+                  <Lock className="h-3 w-3" /> Lezárt menetlevél · csak megtekintés
+                </p>
+                <h3 className="mt-1 text-xl font-black tracking-tight">
+                  {previewWaybill.licensePlate || "Menetlevél"}
+                </h3>
+                <p className="mt-0.5 text-xs font-semibold text-slate-300">
+                  {formatWaybillDate(previewWaybill.entryDateTime)} · lezárva: {formatUpdatedAt(previewWaybill.updatedAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewWaybill(null)}
+                aria-label="Bezárás"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-4 sm:p-5">
+              {previewRows.map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p>
+                  <p className="mt-1 whitespace-pre-line text-sm font-bold text-slate-900 [overflow-wrap:anywhere]">{value}</p>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-slate-100 p-4">
+              <button
+                type="button"
+                onClick={() => setPreviewWaybill(null)}
+                className="w-full rounded-2xl bg-[#0B1A2A] px-5 py-4 text-sm font-black uppercase tracking-widest text-white"
+              >
+                Rendben · Bezárás
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
           <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -794,7 +826,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                 <p className="mt-1 text-sm font-medium text-slate-300">
                   {form.bookingCode
                     ? `A(z) #${form.bookingCode} útból kitöltve – add meg a km állásokat, majd mentsd.`
-                    : "Mentés után automatikusan új üres lapra vált."}
+                    : "Mentés után a menetlevél lezárul, és már nem módosítható."}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -1156,7 +1188,7 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                     <button
                       key={waybill._id}
                       type="button"
-                      onClick={() => handleEdit(waybill)}
+                      onClick={() => setPreviewWaybill(waybill)}
                       className={`block w-full rounded-[24px] border p-4 text-left transition ${
                         editingId === waybill._id
                           ? "border-[#C9A962] bg-[#FFF9EC] shadow-md shadow-[#C9A962]/10"
@@ -1214,10 +1246,13 @@ export function WaybillsPanel({ user }: { user: DriverUser | null }) {
                       </div>
 
                       <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-xs font-bold text-slate-500">
-                        <span>Frissítve: {formatUpdatedAt(waybill.updatedAt)}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Lock className="h-3.5 w-3.5" />
+                          Lezárva: {formatUpdatedAt(waybill.updatedAt)}
+                        </span>
                         <span className="inline-flex items-center gap-1 text-[#0B1A2A]">
-                          <Pencil className="h-3.5 w-3.5" />
-                          Szerkesztés
+                          <Eye className="h-3.5 w-3.5" />
+                          Megtekintés
                         </span>
                       </div>
                     </button>
