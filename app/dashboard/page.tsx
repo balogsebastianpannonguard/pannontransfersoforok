@@ -1086,6 +1086,9 @@ function FinalizeOverlay() {
   );
 }
 
+const DASHBOARD_TABS = ["trips", "completed", "waybills", "attendance", "holidays"] as const;
+type DashboardTab = (typeof DASHBOARD_TABS)[number];
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<DriverUser | null>(null);
@@ -1099,7 +1102,26 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"trips" | "completed" | "waybills" | "attendance" | "holidays">("trips");
+  const [activeTab, setActiveTabState] = useState<DashboardTab>("trips");
+
+  // A kiválasztott fül az URL-ben (#waybills stb.) is megmarad, így oldalfrissítés után
+  // ugyanoda tér vissza a sofőr, nem a Kiosztott utakra.
+  const setActiveTab = useCallback((tab: DashboardTab) => {
+    setActiveTabState(tab);
+    try {
+      window.history.replaceState(null, "", tab === "trips" ? window.location.pathname : `#${tab}`);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const fromHash = window.location.hash.replace("#", "");
+      if ((DASHBOARD_TABS as readonly string[]).includes(fromHash)) {
+        setActiveTabState(fromHash as DashboardTab);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   // Track trip IDs we've already seen/notified about (to manage bell badge)
   const [seenTripIds, setSeenTripIds] = useState<Set<string>>(new Set());
   const [isBellOpen, setIsBellOpen] = useState(false);
