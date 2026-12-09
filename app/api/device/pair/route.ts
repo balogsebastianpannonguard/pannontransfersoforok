@@ -93,6 +93,14 @@ export async function POST(request: NextRequest) {
     );
 
     if (!user) {
+      await logDriverActivity({
+        category: "device",
+        action: "device.pair_failed",
+        label: "Sikertelen készülékpárosítási kísérlet – érvénytelen vagy lejárt kód",
+        detail: [device.model, device.platform, device.screen].filter(Boolean).join(" · "),
+        source: "server",
+        userAgent,
+      });
       return NextResponse.json(
         { error: "Érvénytelen vagy lejárt kód. Kérj újat a Diszpécser Központban." },
         { status: 404 }
@@ -104,9 +112,10 @@ export async function POST(request: NextRequest) {
       driverId: user._id.toString(),
       driverEmail: String(user.email || ""),
       driverName: String(user.name || ""),
-      category: "auth",
+      category: "device",
       action: "device.paired",
       label: "Készülék párosítva a fiókhoz – mostantól csak erről a készülékről lehet belépni",
+      deviceKeyId: creds.id,
       detail: [device.model, device.platform, device.screen].filter(Boolean).join(" · "),
       source: "server",
       userAgent,

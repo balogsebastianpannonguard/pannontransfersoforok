@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { verifyJelenletiPassword } from "@/lib/jelenleti-auth";
-import { DRIVER_APP_DISABLED_MESSAGE, isDisabledStaffDoc } from "@/lib/driver-app-access";
+import { DRIVER_APP_DISABLED_MESSAGE, isDisabledStaffDoc, recordDeviceDenied, recordDeviceUse } from "@/lib/driver-app-access";
 import { logDriverActivity, userAgentOf } from "@/lib/activity-log";
 import { cookies } from "next/headers";
 import {
@@ -118,12 +118,14 @@ export async function POST(req: Request) {
     if (!isDeviceAllowed(user, deviceCookie)) {
       await logDriverActivity({
         ...who,
-        category: "auth",
+        category: "device",
         action: "login.device_denied",
-        label: "Belépési kísérlet elutasítva – nem a kijelölt készülékről próbálkozott (jó jelszóval)",
+        label: "Belépési kísérlet elutasítva – NEM a kijelölt készülékről próbálkozott (jó jelszóval)",
+        detail: deviceCookie ? "A készüléken volt készülékkulcs, de nem ehhez a fiókhoz tartozik" : "A készüléken nincs készülékkulcs (süti)",
         source: "server",
         userAgent: ua,
       });
+      await recordDeviceDenied(user._id.toString());
       return NextResponse.json({ error: DEVICE_LOCK_MESSAGE }, { status: 403 });
     }
     const lockedDeviceId = isDeviceLockOn(user) ? matchingDeviceId(user, deviceCookie) : null;
@@ -133,6 +135,7 @@ export async function POST(req: Request) {
       category: "auth",
       action: "login.success",
       label: viaAttendance ? "Belépett a Sofőr appba (Jelenléti ív jelszóval)" : "Belépett a Sofőr appba (saját jelszóval)",
+      detail: lockedDeviceId ? "A párosított készülékről – készülékkulcs (süti) ellenőrizve" : undefined,
       source: "server",
       userAgent: ua,
     });
@@ -143,14 +146,7 @@ export async function POST(req: Request) {
       { $set: { lastLoginAt: new Date() } }
     );
 
-    if (lockedDeviceId) {
-      await db
-        .collection("staff_users")
-        .updateOne(
-          { _id: user._id, "driverAppDevices.id": lockedDeviceId },
-          { $set: { "driverAppDevices.$.lastSeenAt": Date.now() } }
-        );
-    }
+    if (lockedDeviceId) await recordDeviceUse(user._id.toString(), lockedDeviceId, true);
 
     const sessionResponse = await createSession({
       id: user._id.toString(),

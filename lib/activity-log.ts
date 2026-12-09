@@ -1,3 +1,4 @@
+import { cookies, headers } from "next/headers";
 import { connectToDatabase } from "./mongodb";
 
 /**
@@ -17,7 +18,8 @@ export type ActivityCategory =
   | "navigation"
   | "click"
   | "alarm"
-  | "session";
+  | "session"
+  | "device";
 
 export interface ActivityEntry {
   driverId?: string;
@@ -32,9 +34,31 @@ export interface ActivityEntry {
   source: "server" | "client";
   at?: number;
   userAgent?: string;
+  /** Csak ha a kérés sütije még nem tartalmazza (pl. épp most párosított készülék). */
+  deviceKeyId?: string;
 }
 
 let indexesReady: Promise<void> | null = null;
+
+/**
+ * A kérés adatai, amelyek minden naplósorhoz hozzákerülnek: böngésző/eszköz, IP-cím és a
+ * készülékkulcs (süti) azonosítója – ebből látszik, hogy a párosított készülékről jött-e.
+ * A kulcs titkos része soha nem kerül a naplóba, csak az azonosítója.
+ */
+async function requestContext(): Promise<{ userAgent: string; ip: string; deviceKeyId: string }> {
+  try {
+    const h = await headers();
+    const c = await cookies();
+    const key = /^([a-f0-9]{16})\.[a-f0-9]{64}$/.exec(c.get("driver_device_key")?.value || "");
+    return {
+      userAgent: h.get("user-agent") || "",
+      ip: (h.get("x-forwarded-for") || "").split(",")[0].trim(),
+      deviceKeyId: key ? key[1] : "",
+    };
+  } catch {
+    return { userAgent: "", ip: "", deviceKeyId: "" };
+  }
+}
 
 function clip(value: unknown, max: number): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -57,6 +81,7 @@ export async function logDriverActivity(entries: ActivityEntry | ActivityEntry[]
         .catch(() => undefined);
     }
     const now = Date.now();
+    const ctx = await requestContext();
     await col.insertMany(
       list.map((e) => ({
         driverId: clip(e.driverId, 64),
@@ -69,7 +94,9 @@ export async function logDriverActivity(entries: ActivityEntry | ActivityEntry[]
         source: e.source,
         at: typeof e.at === "number" && Number.isFinite(e.at) ? e.at : now,
         receivedAt: now,
-        userAgent: clip(e.userAgent, 300),
+        userAgent: clip(e.userAgent || ctx.userAgent, 300),
+        ip: clip(ctx.ip, 64),
+        deviceKeyId: /^[a-f0-9]{16}$/.test(e.deviceKeyId || "") ? (e.deviceKeyId as string) : ctx.deviceKeyId,
       }))
     );
   } catch (err) {
