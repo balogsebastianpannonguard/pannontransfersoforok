@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import type { Db } from "mongodb";
 import nodemailer from "nodemailer";
 import { logEmail } from "./email-log";
+import { appendContactFooterHtml, contactBlockHtml } from "./email-contact-footer";
 
 const PORTAL_URL = (process.env.PARTNER_PORTAL_URL || "https://pannontransferkomplexxpartnerceg.vercel.app").replace(/\/$/, "");
 const FEEDBACK_REQUESTS_COLLECTION = "feedback_requests";
@@ -51,6 +52,8 @@ async function sendLogged(
   mail: MailArgs,
   kind: string
 ): Promise<void> {
+  // Minden kimenő levélben legyen kapcsolati blokk (ha a sablonban nincs, a végére kerül).
+  mail = { ...mail, html: appendContactFooterHtml(mail.html) };
   try {
     const info = await transporter.sendMail(mail);
     logEmail(db, { app: "soforok", to: mail.to, from: mail.from, subject: mail.subject, kind, status: "sent", messageId: info.messageId, html: mail.html });
@@ -79,7 +82,7 @@ function buildCompletionHtml(travelerName: string, bookingCode: string): string 
 <p style="margin:0 0 4px;font-size:10px;font-weight:600;color:#C9A962;letter-spacing:2px;text-transform:uppercase;">FOGLALÁS KÓD</p>
 <p style="margin:0;font-size:18px;font-weight:700;color:#1A1A1A;">#${esc(bookingCode)}</p>
 </td></tr></table>
-<p style="margin:0;font-size:13px;color:#7A7A7A;line-height:1.7;">Ha kérdése van, forduljon ügyfélszolgálatunkhoz.<br>E-mail: <a href="mailto:balogh.sebastian@pannonguard.hu" style="color:#C9A962;">balogh.sebastian@pannonguard.hu</a><br>Telefon: +36 30 665 4135</p>
+${contactBlockHtml({ lang: "hu", accent: "#9A7B2F", ink: "#1A1A1A", muted: "#6B6B6B", label: "#9A9A9A", line: "#E6D9B8", topBorder: true })}
 </td></tr>
 <tr><td style="height:1px;background:#C9A962;"></td></tr>
 <tr><td style="background:#0B1A2A;border-radius:0 0 12px 12px;padding:24px 40px;text-align:center;">
@@ -146,7 +149,7 @@ export function buildNiFeedbackRequestHtml(params: {
 </td></tr></table>
 <p style="margin:0 0 6px;font-size:12px;color:#9A9A9A;line-height:1.6;">${t.fallback}</p>
 <p style="margin:0 0 24px;font-size:12px;word-break:break-all;"><a href="${params.feedbackUrl}" style="color:#C9A962;">${params.feedbackUrl}</a></p>
-<p style="margin:0;font-size:13px;color:#7A7A7A;line-height:1.7;">${t.contact}<br>E-mail: <a href="mailto:balogh.sebastian@pannonguard.hu" style="color:#C9A962;">balogh.sebastian@pannonguard.hu</a><br>${t.phone}: +36 30 665 4135</p>
+${contactBlockHtml({ lang: params.language === "en" ? "en" : "hu", accent: "#9A7B2F", ink: "#1A1A1A", muted: "#6B6B6B", label: "#9A9A9A", line: "#E6D9B8", topBorder: true })}
 </td></tr>
 <tr><td style="height:1px;background:#C9A962;"></td></tr>
 <tr><td style="background:#0B1A2A;border-radius:0 0 12px 12px;padding:24px 40px;text-align:center;">
