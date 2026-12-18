@@ -1,11 +1,10 @@
 /**
  * Mely fuvarok jelennek meg a Sofőr appban.
  *
- * Átmenetileg CSAK a teszt foglalások (bookings.isTest) látszanak: az éles, diszpécser
- * által kiosztott fuvarok a sofőröknek nem jelennek meg, és nem is kezelhetők innen
- * (visszaigazolás, indítás, lezárás). A foglalások adataihoz nem nyúlunk, a diszpécserben
- * a kiosztás változatlan.
+ * 2026-12-18 óta az éles, diszpécser által kiküldött fuvarok is látszanak (és kezelhetők:
+ * visszaigazolás, indítás, lezárás), a teszt foglalásokkal együtt.
  *
- * Az éles fuvarok visszakapcsolásához ezt az objektumot kell üresre ({}) állítani.
+ * Ha újra csak a teszt foglalások kellenének: { isTest: true }
+ * (és a diszpécserben lib/driver-app-overview.ts DRIVER_APP_ONLY_TEST_TRIPS = true).
  */
-export const DRIVER_APP_TRIP_FILTER: { isTest?: true } = { isTest: true };
+export const DRIVER_APP_TRIP_FILTER: { isTest?: true } = {};
