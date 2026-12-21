@@ -11,14 +11,21 @@ export const DRIVER_APP_TRIP_FILTER: { isTest?: true } = {};
 
 /**
  * Tiszta lap a meghívóval érkezett sofőröknek: staff_users.driverAppTripsFrom ("ÉÉÉÉ-HH-NN").
- * A regisztráció napját kapja értékül, és az app csak az ettől a naptól induló fuvarokat mutatja –
- * a diszpécserben korábban rá kiosztott (az appban soha le nem zárt) régi utak nem jelennek meg.
+ * A regisztráció napját kapja értékül. Az app azt a fuvart mutatja, amely ettől a naptól indul,
+ * VAGY amelyet a diszpécser ettől a naptól küldött ki a sofőrnek (bookings.driverNotifiedAt) – így
+ * egy korábbi dátumú, de most kiküldött (pl. teszt) út is megjelenik. A diszpécserben korábban rá
+ * kiosztott (az appban soha le nem zárt) régi utak nem jelennek meg.
  * A foglalásokhoz nem nyúlunk; a diszpécserben minden változatlan. A mező nélküli (korábbi)
  * sofőröknél nincs szűrés. Tükre: diszpécser lib/driver-app-overview.ts.
  */
-export function tripsFromFilter(staff: Record<string, unknown> | null | undefined): { pickupDate?: { $gte: string } } {
+export function tripsFromFilter(
+  staff: Record<string, unknown> | null | undefined
+): { $or?: [{ pickupDate: { $gte: string } }, { driverNotifiedAt: { $gte: number } }] } {
   const from = staff?.driverAppTripsFrom;
-  return typeof from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(from) ? { pickupDate: { $gte: from } } : {};
+  if (typeof from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return {};
+  // A nap kezdete Budapest szerint (téli/nyári időnél is legfeljebb 2 órával korábban).
+  const sentSince = Date.parse(`${from}T00:00:00Z`) - 2 * 3_600_000;
+  return { $or: [{ pickupDate: { $gte: from } }, { driverNotifiedAt: { $gte: sentSince } }] };
 }
 
 /** A mai nap Budapest szerint, "ÉÉÉÉ-HH-NN". */
