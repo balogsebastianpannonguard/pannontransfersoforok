@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { MongoClient, type Db, type ObjectId } from "mongodb";
+import { MongoClient, ObjectId, type Db } from "mongodb";
 import bcrypt from "bcryptjs";
 import nodemailer from "nodemailer";
 import { connectToDatabase } from "./mongodb";
@@ -35,6 +35,31 @@ export interface InviteInfo {
   email: string;
   name: string;
   phone: string;
+  /** Beugrós sofőrnek szól a meghívó (nála a Jelenléti ív rész zárolva lesz az appban). */
+  substitute: boolean;
+}
+
+/**
+ * Beugrós sofőrként meghívott fiók: a Sofőr appban a Jelenléti ív rész lakat alatt van.
+ * Csak a meghívóval érkezett sofőrökre vonatkozik (invitedAt) – a korábbi sofőröket nem érinti.
+ * Ha a diszpécserben a sofőr típusát állandóra írják át, a lakat magától megszűnik.
+ */
+export function isAttendanceLockedDoc(staff: Record<string, unknown> | null | undefined): boolean {
+  return !!staff && !!staff.invitedAt && staff.driverType === "substitute";
+}
+
+export async function isAttendanceLocked(staffId: string): Promise<boolean> {
+  if (!ObjectId.isValid(staffId)) return false;
+  try {
+    const { db } = await connectToDatabase();
+    const staff = await db
+      .collection("staff_users")
+      .findOne({ _id: new ObjectId(staffId) }, { projection: { invitedAt: 1, driverType: 1 } });
+    return isAttendanceLockedDoc(staff);
+  } catch (err) {
+    console.error("Jelenléti ív zár ellenőrzés hiba:", err);
+    return false;
+  }
 }
 
 export const INVITE_STATE_MESSAGE: Record<Exclude<InviteState, "valid">, string> = {
@@ -73,7 +98,7 @@ async function getAttendanceDb(): Promise<Db | null> {
 
 /** A meghívó állapota a link alapján (a regisztrációs oldal megnyitásakor). */
 export async function getInviteInfo(token: string): Promise<InviteInfo> {
-  const empty: InviteInfo = { state: "unknown", email: "", name: "", phone: "" };
+  const empty: InviteInfo = { state: "unknown", email: "", name: "", phone: "", substitute: false };
   if (!/^[a-f0-9]{64}$/.test(token)) return empty;
   const { db } = await connectToDatabase();
   const invite = await db.collection(INVITES_COLLECTION).findOne({ tokenHash: hashToken(token) });
@@ -88,6 +113,7 @@ export async function getInviteInfo(token: string): Promise<InviteInfo> {
     email,
     name: String(invite.name || staff?.name || ""),
     phone: String(staff?.phone || ""),
+    substitute: invite.driverType === "substitute",
   };
 }
 
@@ -100,7 +126,7 @@ export interface AcceptInput {
 }
 
 export type AcceptResult =
-  | { ok: true; staff: { id: string; email: string; name: string; role: string }; canLoginNow: boolean }
+  | { ok: true; staff: { id: string; email: string; name: string; role: string }; canLoginNow: boolean; attendanceLocked: boolean }
   | { ok: false; status: number; error: string };
 
 /** "06 30 123 4567" → "+36 30 123 4567"; egyéb nemzetközi szám változatlan (szóközök rendezve). */
@@ -205,12 +231,13 @@ export async function acceptInvite(input: AcceptInput): Promise<AcceptResult> {
     const attendanceId = attendanceUserId.toString();
 
     // 2. Diszpécser sofőr (staff_users) – meglévőt összekapcsolunk, újat a szinkron alakjában hozunk létre.
-    const link = { name, phone, source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
+    // A sofőr típusa (állandós / beugrós) a meghívóból jön – az admin ott választotta ki.
+    const driverType = invite.driverType === "substitute" ? "substitute" : "permanent";
+    const link = { name, phone, driverType, source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
     const fresh = {
       email,
       normalizedEmail: email,
       role: "driver",
-      driverType: "permanent",
       driverStatus: "active",
       assignedVehicle: "",
       note: "",
@@ -243,7 +270,8 @@ export async function acceptInvite(input: AcceptInput): Promise<AcceptResult> {
     );
 
     // Megvárjuk (a szerver a válasz után leállhat), de a hibája nem buktatja el a regisztrációt.
-    await sendWelcomeEmail(db, { email, name }).catch((err) => console.error("Meghívó – üdvözlő levél hiba:", err));
+    const attendanceLocked = driverType === "substitute";
+    await sendWelcomeEmail(db, { email, name, attendanceLocked }).catch((err) => console.error("Meghívó – üdvözlő levél hiba:", err));
 
     const blocked = staff.driverAppDisabled === true || (typeof staff.status === "string" && staff.status !== "active");
     const deviceLocked = staff.driverAppDeviceLock === true;
@@ -251,6 +279,7 @@ export async function acceptInvite(input: AcceptInput): Promise<AcceptResult> {
       ok: true,
       staff: { id: staffId, email, name, role: "driver" },
       canLoginNow: !blocked && !deviceLocked,
+      attendanceLocked,
     };
   } catch (err) {
     console.error("Meghívó elfogadás hiba:", err);
@@ -271,7 +300,8 @@ function appUrl(): string {
   return (process.env.DRIVER_APP_URL || "https://pannontransfersoforok.vercel.app").replace(/\/$/, "");
 }
 
-export function buildWelcomeEmail(params: { name: string; email: string }): { subject: string; html: string } {
+export function buildWelcomeEmail(params: { name: string; email: string; attendanceLocked?: boolean }): { subject: string; html: string } {
+  const both = !params.attendanceLocked;
   const place = (title: string, what: string, url: string, cta: string) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:14px;"><tr><td style="border:1px solid #E2E8F0;border-radius:12px;padding:18px 18px 18px 18px;">
 <div style="font-family:${FONT};font-size:16px;line-height:22px;font-weight:800;color:#0F172A;">${title}</div>
@@ -290,11 +320,11 @@ export function buildWelcomeEmail(params: { name: string; email: string }): { su
 <tr><td bgcolor="${NAVY}" style="background-color:${NAVY};border-radius:16px 16px 0 0;padding:30px 32px 28px 32px;">
 <div style="font-family:${FONT};font-size:11px;line-height:16px;font-weight:700;letter-spacing:3.5px;text-transform:uppercase;color:${GOLD};">Pannon Transfer</div>
 <div style="font-family:${FONT};font-size:25px;line-height:32px;font-weight:800;color:#FFFFFF;padding-top:10px;">Sikeres regisztráció</div>
-<div style="font-family:${FONT};font-size:14px;line-height:21px;color:#CBD5E1;padding-top:6px;">A fiókod elkészült – a Sofőr app és a Jelenléti ív is használható.</div>
+<div style="font-family:${FONT};font-size:14px;line-height:21px;color:#CBD5E1;padding-top:6px;">${both ? "A fiókod elkészült – a Sofőr app és a Jelenléti ív is használható." : "A fiókod elkészült – a Sofőr app mostantól használható."}</div>
 </td></tr>
 <tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E2E8F0;border-top:0;border-radius:0 0 16px 16px;padding:30px 32px 30px 32px;">
 <div style="font-family:${FONT};font-size:17px;line-height:25px;font-weight:700;color:#0F172A;">Kedves ${esc(params.name)}!</div>
-<div style="font-family:${FONT};font-size:14.5px;line-height:23px;color:#334155;padding-top:10px;">Köszönjük a regisztrációt. Mindkét helyen <strong>ugyanazzal az e-mail címmel és jelszóval</strong> lépsz be – érdemes ezt a levelet megtartani.</div>
+<div style="font-family:${FONT};font-size:14.5px;line-height:23px;color:#334155;padding-top:10px;">Köszönjük a regisztrációt. ${both ? "Mindkét helyen <strong>ugyanazzal az e-mail címmel és jelszóval</strong> lépsz be" : "A Sofőr appba <strong>az alábbi e-mail címmel és a megadott jelszavaddal</strong> lépsz be"} – érdemes ezt a levelet megtartani.</div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:18px;"><tr><td bgcolor="#F8FAFC" style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;">
 <div style="font-family:${FONT};font-size:10px;line-height:14px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#94A3B8;">Belépési e-mail cím</div>
@@ -303,9 +333,9 @@ export function buildWelcomeEmail(params: { name: string; email: string }): { su
 </td></tr></table>
 
 ${place("Sofőr applikáció", "A neked kiosztott fuvarok: visszaigazolás, indítás, lezárás, menetlevél.", appUrl(), "Sofőr app megnyitása")}
-${place("Jelenléti ív", "A napi munkaidőd rögzítése – a sofőr belépési oldalon.", ATTENDANCE_DRIVER_URL, "Jelenléti ív megnyitása")}
+${both ? place("Jelenléti ív", "A napi munkaidőd rögzítése – a sofőr belépési oldalon.", ATTENDANCE_DRIVER_URL, "Jelenléti ív megnyitása") : ""}
 
-<div style="font-family:${FONT};font-size:12.5px;line-height:19px;color:#64748B;padding-top:18px;">Tipp: telefonon a böngésző menüjében a „Hozzáadás a kezdőképernyőhöz” ponttal ikonként is kiteheted mindkettőt.</div>
+<div style="font-family:${FONT};font-size:12.5px;line-height:19px;color:#64748B;padding-top:18px;">Tipp: telefonon a böngésző menüjében a „Hozzáadás a kezdőképernyőhöz” ponttal ikonként is kiteheted${both ? " mindkettőt" : " az appot"}.</div>
 
 <div style="height:26px;line-height:26px;font-size:26px;">&nbsp;</div>
 ${contactBlockHtml({ lang: "hu", accent: NAVY, topBorder: true, font: FONT })}
@@ -314,10 +344,10 @@ ${contactBlockHtml({ lang: "hu", accent: NAVY, topBorder: true, font: FONT })}
 </td></tr>
 </table>
 </body></html>`;
-  return { subject: "Sikeres regisztráció – Pannon Transfer Sofőr app és Jelenléti ív", html };
+  return { subject: both ? "Sikeres regisztráció – Pannon Transfer Sofőr app és Jelenléti ív" : "Sikeres regisztráció – Pannon Transfer Sofőr app", html };
 }
 
-async function sendWelcomeEmail(db: Db, params: { email: string; name: string }): Promise<void> {
+async function sendWelcomeEmail(db: Db, params: { email: string; name: string; attendanceLocked: boolean }): Promise<void> {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
   const mail = buildWelcomeEmail(params);
   const from = `"Pannon Transfer" <${process.env.EMAIL_USER}>`;

@@ -22,7 +22,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <h1 className="text-2xl font-bold text-[#0B1A2A] tracking-tight mb-2">Pannon Transfer</h1>
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 border border-slate-200">
-            <span className="text-xs font-black tracking-widest uppercase text-slate-500">Sofőr app • Jelenléti ív</span>
+            <span className="text-xs font-black tracking-widest uppercase text-slate-500">Komplex • Sofőr Modul</span>
           </div>
         </div>
         {children}
@@ -57,6 +57,8 @@ function InviteForm() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<{ loggedIn: boolean } | null>(null);
+  // Beugrós sofőr: neki csak a Sofőr app szól, a Jelenléti ív rész zárolva lesz.
+  const [substitute, setSubstitute] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +76,7 @@ function InviteForm() {
           setEmail(data.email || "");
           setName(data.name || "");
           setPhone(data.phone || "");
+          setSubstitute(data.substitute === true);
         } else {
           setInvalid({ message: data.message || "Érvénytelen meghívó.", accepted: data.state === "accepted" });
         }
@@ -149,7 +152,9 @@ function InviteForm() {
           </div>
           <h2 className="text-2xl font-black text-[#0B1A2A] mb-2">Sikeres regisztráció!</h2>
           <p className="text-slate-500 text-sm font-medium leading-relaxed">
-            A fiókod elkészült a Sofőr appban és a Jelenléti ívben is. Mindkét helyen ezzel lépsz be:
+            {substitute
+              ? "A fiókod elkészült, a Sofőr app mostantól használható. Ezzel lépsz be:"
+              : "A fiókod elkészült a Sofőr appban és a Jelenléti ívben is. Mindkét helyen ezzel lépsz be:"}
           </p>
           <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left">
             <div className="text-[11px] font-black uppercase tracking-widest text-slate-400">E-mail cím</div>
@@ -171,14 +176,16 @@ function InviteForm() {
               <ChevronRight className="w-5 h-5 text-[#C9A962]" />
             </div>
           </button>
-          <a
-            href={ATTENDANCE_DRIVER_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 block w-full rounded-2xl border border-slate-200 bg-white py-3.5 px-6 text-[14px] font-bold text-[#0B1A2A] transition-all hover:bg-slate-50"
-          >
-            Jelenléti ív megnyitása
-          </a>
+          {!substitute && (
+            <a
+              href={ATTENDANCE_DRIVER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 block w-full rounded-2xl border border-slate-200 bg-white py-3.5 px-6 text-[14px] font-bold text-[#0B1A2A] transition-all hover:bg-slate-50"
+            >
+              Jelenléti ív megnyitása
+            </a>
+          )}
           <p className="mt-4 text-[12px] font-medium text-slate-400">A belépési adatokat e-mailben is elküldtük.</p>
         </div>
       </Shell>
@@ -190,7 +197,9 @@ function InviteForm() {
       <div className="mb-6">
         <h2 className="text-xl font-bold text-[#0B1A2A] mb-1">Regisztráció</h2>
         <p className="text-slate-500 text-sm font-medium leading-relaxed">
-          Egy regisztrációval a Sofőr appot és a Jelenléti ívet is használhatod – ugyanazzal a jelszóval.
+          {substitute
+            ? "Add meg az adataidat és egy jelszót – ezzel lépsz majd be a Sofőr appba."
+            : "Egy regisztrációval a Sofőr appot és a Jelenléti ívet is használhatod – ugyanazzal a jelszóval."}
         </p>
       </div>
 

@@ -1112,6 +1112,8 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Beugrós sofőrként meghívott fiók: a Jelenléti ív rész lakat alatt van.
+  const [attendanceLocked, setAttendanceLocked] = useState(false);
   const [activeTab, setActiveTabState] = useState<DashboardTab>("trips");
 
   // A kiválasztott fül az URL-ben (#waybills stb.) is megmarad, így oldalfrissítés után
@@ -1156,6 +1158,7 @@ export default function DashboardPage() {
           role: authData.user.role || "driver",
         };
         setUser(normalizedUser);
+        setAttendanceLocked(authData.attendanceLocked === true);
 
         const tripsRes = await fetch("/api/trips", { cache: "no-store" });
         const tripsData = await tripsRes.json().catch(() => ({}));
@@ -1551,6 +1554,22 @@ export default function DashboardPage() {
     mainContent = <WaybillsPanel user={user} />;
   } else if (activeTab === "holidays") {
     mainContent = <HolidaysPanel user={user} />;
+  } else if (activeTab === "attendance" && attendanceLocked) {
+    mainContent = (
+      <div className="relative overflow-hidden rounded-[30px] border border-slate-200 bg-slate-50 p-10 text-center shadow-sm mt-12">
+        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-slate-200 bg-white">
+          <Lock className="h-8 w-8 text-slate-400" />
+        </div>
+        <h3 className="mb-3 text-2xl font-black text-slate-700">A Jelenléti ív zárolva van</h3>
+        <p className="mx-auto max-w-sm text-sm font-medium text-slate-500">
+          Beugrós sofőrként a Jelenléti ívet nem kell vezetned, ezért ez a rész nálad nem érhető el. A fuvarjaidat és a
+          menetleveleidet ugyanúgy itt, az appban kezeled.
+        </p>
+        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-[11px] font-black uppercase tracking-widest text-slate-500">
+          <Lock className="h-3.5 w-3.5" /> Beugrós sofőr
+        </div>
+      </div>
+    );
   } else if (activeTab === "attendance") {
     mainContent = (
       <div className="group relative overflow-hidden rounded-[30px] border border-slate-100 bg-white p-10 text-center shadow-sm transition hover:shadow-xl mt-12">
@@ -1735,6 +1754,7 @@ export default function DashboardPage() {
               >
                 <Clock3 className={`w-5 h-5 ${activeTab === "attendance" ? "text-[#111827]" : "text-slate-400"}`} />
                 Jelenléti ívek
+                {attendanceLocked && <Lock className={`ml-auto w-4 h-4 ${activeTab === "attendance" ? "text-[#111827]" : "text-slate-500"}`} />}
               </button>
 
               <button

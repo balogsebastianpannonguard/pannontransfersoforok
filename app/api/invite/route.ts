@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     if (info.state !== "valid") {
       return NextResponse.json({ valid: false, state: info.state, message: INVITE_STATE_MESSAGE[info.state] });
     }
-    return NextResponse.json({ valid: true, email: info.email, name: info.name, phone: info.phone });
+    return NextResponse.json({ valid: true, email: info.email, name: info.name, phone: info.phone, substitute: info.substitute });
   } catch (error) {
     console.error("Meghívó ellenőrzés hiba:", error);
     return NextResponse.json({ valid: false, state: "error", message: "A meghívót most nem sikerült ellenőrizni. Próbáld újra." }, { status: 500 });
@@ -34,20 +34,22 @@ export async function POST(req: Request) {
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
-    const { staff, canLoginNow } = result;
+    const { staff, canLoginNow, attendanceLocked } = result;
     await logDriverActivity({
       driverId: staff.id,
       driverEmail: staff.email,
       driverName: staff.name,
       category: "auth",
       action: "invite.accepted",
-      label: "Regisztrált a meghívóval – Sofőr app és Jelenléti ív fiók elkészült",
+      label: attendanceLocked
+        ? "Regisztrált a meghívóval beugrós sofőrként – a Jelenléti ív rész zárolva"
+        : "Regisztrált a meghívóval – Sofőr app és Jelenléti ív fiók elkészült",
       detail: canLoginNow ? "A regisztráció után azonnal belépett" : "Belépés nélkül (a fiók ki van kapcsolva vagy készülékhez kötött)",
       source: "server",
       userAgent: userAgentOf(req),
     });
 
-    const response = NextResponse.json({ success: true, loggedIn: canLoginNow, email: staff.email, name: staff.name });
+    const response = NextResponse.json({ success: true, loggedIn: canLoginNow, attendanceLocked, email: staff.email, name: staff.name });
     if (canLoginNow) {
       // Ugyanaz a munkamenet, mint a jelszavas belépésnél (app/api/auth/login/route.ts).
       const secret = new TextEncoder().encode(process.env.AUTH_COOKIE_VALUE || "default_driver_secret_key_2025");
