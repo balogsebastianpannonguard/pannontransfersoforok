@@ -235,7 +235,7 @@ export async function acceptInvite(input: AcceptInput): Promise<AcceptResult> {
     // A sofőr típusa (állandós / beugrós) a meghívóból jön – az admin ott választotta ki.
     const driverType = invite.driverType === "substitute" ? "substitute" : "permanent";
     // Tiszta lap: az appban csak a mai naptól induló fuvarok látszanak (lib/trip-visibility.ts).
-    const link = { name, phone, driverType, driverAppTripsFrom: budapestToday(), source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
+    const link = { name, phone, driverType, driverAppTripsFrom: budapestToday(), driverAppTripsFromAt: now, source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
     const fresh = {
       email,
       normalizedEmail: email,

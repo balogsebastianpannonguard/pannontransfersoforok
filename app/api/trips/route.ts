@@ -32,7 +32,7 @@ export async function GET() {
     const { db } = await connectToDatabase();
     // Meghívóval érkezett sofőr: csak a regisztrációja napjától induló fuvarok (tiszta lap).
     const staff = ObjectId.isValid(driverId)
-      ? await db.collection("staff_users").findOne({ _id: new ObjectId(driverId) }, { projection: { driverAppTripsFrom: 1 } })
+      ? await db.collection("staff_users").findOne({ _id: new ObjectId(driverId) }, { projection: { driverAppTripsFrom: 1, driverAppTripsFromAt: 1 } })
       : null;
     const trips = await db
       .collection("bookings")

@@ -10,9 +10,10 @@
 export const DRIVER_APP_TRIP_FILTER: { isTest?: true } = {};
 
 /**
- * Tiszta lap a meghívóval érkezett sofőröknek: staff_users.driverAppTripsFrom ("ÉÉÉÉ-HH-NN").
+ * Tiszta lap a meghívóval érkezett sofőröknek és a beugrósoknak:
+ * staff_users.driverAppTripsFrom ("ÉÉÉÉ-HH-NN") + driverAppTripsFromAt (a pontos pillanat, ms).
  * A regisztráció napját kapja értékül. Az app azt a fuvart mutatja, amely ettől a naptól indul,
- * VAGY amelyet a diszpécser ettől a naptól küldött ki a sofőrnek (bookings.driverNotifiedAt) – így
+ * VAGY amelyet a diszpécser a tiszta lap pillanata óta küldött ki a sofőrnek (bookings.driverNotifiedAt) – így
  * egy korábbi dátumú, de most kiküldött (pl. teszt) út is megjelenik. A diszpécserben korábban rá
  * kiosztott (az appban soha le nem zárt) régi utak nem jelennek meg.
  * A foglalásokhoz nem nyúlunk; a diszpécserben minden változatlan. A mező nélküli (korábbi)
@@ -23,8 +24,10 @@ export function tripsFromFilter(
 ): { $or?: [{ pickupDate: { $gte: string } }, { driverNotifiedAt: { $gte: number } }] } {
   const from = staff?.driverAppTripsFrom;
   if (typeof from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return {};
-  // A nap kezdete Budapest szerint (téli/nyári időnél is legfeljebb 2 órával korábban).
-  const sentSince = Date.parse(`${from}T00:00:00Z`) - 2 * 3_600_000;
+  // A tiszta lap pontos pillanata (driverAppTripsFromAt, ms): ami ez ELŐTT ment ki – akár aznap
+  // reggel –, az nem látszik. Ha nincs megadva: a nap kezdete Budapest szerint.
+  const at = Number(staff?.driverAppTripsFromAt);
+  const sentSince = Number.isFinite(at) && at > 0 ? at : Date.parse(`${from}T00:00:00Z`) - 2 * 3_600_000;
   return { $or: [{ pickupDate: { $gte: from } }, { driverNotifiedAt: { $gte: sentSince } }] };
 }
 
