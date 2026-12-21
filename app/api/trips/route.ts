@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
-import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
+import { ObjectId } from "mongodb";
+import { DRIVER_APP_TRIP_FILTER, tripsFromFilter } from "@/lib/trip-visibility";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
 
 const AUTH_SECRET = new TextEncoder().encode(
@@ -29,12 +30,17 @@ export async function GET() {
     }
 
     const { db } = await connectToDatabase();
+    // Meghívóval érkezett sofőr: csak a regisztrációja napjától induló fuvarok (tiszta lap).
+    const staff = ObjectId.isValid(driverId)
+      ? await db.collection("staff_users").findOne({ _id: new ObjectId(driverId) }, { projection: { driverAppTripsFrom: 1 } })
+      : null;
     const trips = await db
       .collection("bookings")
       .find({
         assignedDriverId: driverId,
         driverNotified: true,
         ...DRIVER_APP_TRIP_FILTER,
+        ...tripsFromFilter(staff),
         // "modified" = a diszpécser kiküldte a sofőrnek, de az utas még nincs véglegesítve
         status: { $in: ["confirmed", "modified", "in-progress", "completed"] },
       })

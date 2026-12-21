@@ -3,6 +3,7 @@ import { MongoClient, ObjectId, type Db } from "mongodb";
 import bcrypt from "bcryptjs";
 import nodemailer from "nodemailer";
 import { connectToDatabase } from "./mongodb";
+import { budapestToday } from "./trip-visibility";
 import { logEmail } from "./email-log";
 import { contactBlockHtml } from "./email-contact-footer";
 
@@ -233,7 +234,8 @@ export async function acceptInvite(input: AcceptInput): Promise<AcceptResult> {
     // 2. Diszpécser sofőr (staff_users) – meglévőt összekapcsolunk, újat a szinkron alakjában hozunk létre.
     // A sofőr típusa (állandós / beugrós) a meghívóból jön – az admin ott választotta ki.
     const driverType = invite.driverType === "substitute" ? "substitute" : "permanent";
-    const link = { name, phone, driverType, source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
+    // Tiszta lap: az appban csak a mai naptól induló fuvarok látszanak (lib/trip-visibility.ts).
+    const link = { name, phone, driverType, driverAppTripsFrom: budapestToday(), source: ATTENDANCE_SOURCE, attendanceUserId: attendanceId, attendanceSyncedAt: now, invitedAt: now, updatedAt: now };
     const fresh = {
       email,
       normalizedEmail: email,
