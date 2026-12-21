@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { driverAppBlockMessage, getDriverAppAccess, recordDeviceDenied, recordDeviceUse } from "@/lib/driver-app-access";
 import { DEVICE_COOKIE, deviceCookieOptions, parseDeviceCookie } from "@/lib/device-lock";
 import { logDriverActivity } from "@/lib/activity-log";
-import { isAttendanceLocked } from "@/lib/driver-invite";
+import { getDriverAppRestrictions } from "@/lib/driver-invite";
 
 export async function GET() {
   try {
@@ -55,8 +55,10 @@ export async function GET() {
     }
 
     // Beugrós sofőrként meghívott fióknál a Jelenléti ív rész zárolva van az appban.
-    const attendanceLocked = typeof payload.id === "string" ? await isAttendanceLocked(payload.id) : false;
-    const res = NextResponse.json({ user: payload, attendanceLocked });
+    // Beugrós sofőrnél szabadságkérelem sincs.
+    const restrictions =
+      typeof payload.id === "string" ? await getDriverAppRestrictions(payload.id) : { attendanceLocked: false, leaveRequestsHidden: false };
+    const res = NextResponse.json({ user: payload, ...restrictions });
     // A párosított készülék sütijét megújítjuk, hogy a napi használat mellett soha ne járjon le.
     const deviceCookie = cookieStore.get(DEVICE_COOKIE)?.value;
     if (deviceCookie && parseDeviceCookie(deviceCookie)) {

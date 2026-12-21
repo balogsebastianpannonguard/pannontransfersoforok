@@ -1114,6 +1114,8 @@ export default function DashboardPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   // Beugrós sofőrként meghívott fiók: a Jelenléti ív rész lakat alatt van.
   const [attendanceLocked, setAttendanceLocked] = useState(false);
+  // Beugrós sofőr: nincs szabadságkérelem (a menüpont sem látszik).
+  const [leaveRequestsHidden, setLeaveRequestsHidden] = useState(false);
   const [activeTab, setActiveTabState] = useState<DashboardTab>("trips");
 
   // A kiválasztott fül az URL-ben (#waybills stb.) is megmarad, így oldalfrissítés után
@@ -1159,6 +1161,9 @@ export default function DashboardPage() {
         };
         setUser(normalizedUser);
         setAttendanceLocked(authData.attendanceLocked === true);
+        setLeaveRequestsHidden(authData.leaveRequestsHidden === true);
+        // Ha épp a (számára nem létező) szabadság fülön állna, vissza az utakhoz.
+        if (authData.leaveRequestsHidden === true) setActiveTabState((t) => (t === "holidays" ? "trips" : t));
 
         const tripsRes = await fetch("/api/trips", { cache: "no-store" });
         const tripsData = await tripsRes.json().catch(() => ({}));
@@ -1552,7 +1557,7 @@ export default function DashboardPage() {
     );
   } else if (activeTab === "waybills") {
     mainContent = <WaybillsPanel user={user} />;
-  } else if (activeTab === "holidays") {
+  } else if (activeTab === "holidays" && !leaveRequestsHidden) {
     mainContent = <HolidaysPanel user={user} />;
   } else if (activeTab === "attendance" && attendanceLocked) {
     mainContent = (
@@ -1757,20 +1762,22 @@ export default function DashboardPage() {
                 {attendanceLocked && <Lock className={`ml-auto w-4 h-4 ${activeTab === "attendance" ? "text-[#111827]" : "text-slate-500"}`} />}
               </button>
 
-              <button
-                onClick={() => {
-                  setActiveTab("holidays");
-                  setIsSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-bold transition-all ${
-                  activeTab === "holidays"
-                    ? "bg-[#C9A962] text-[#111827] shadow-lg shadow-[#C9A962]/20"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <CalendarDays className={`w-5 h-5 ${activeTab === "holidays" ? "text-[#111827]" : "text-slate-400"}`} />
-                Szabadság kérelmek
-              </button>
+              {!leaveRequestsHidden && (
+                <button
+                  onClick={() => {
+                    setActiveTab("holidays");
+                    setIsSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-bold transition-all ${
+                    activeTab === "holidays"
+                      ? "bg-[#C9A962] text-[#111827] shadow-lg shadow-[#C9A962]/20"
+                      : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <CalendarDays className={`w-5 h-5 ${activeTab === "holidays" ? "text-[#111827]" : "text-slate-400"}`} />
+                  Szabadság kérelmek
+                </button>
+              )}
             </nav>
 
             <div className="p-6 border-t border-white/10 mt-auto">

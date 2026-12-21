@@ -49,17 +49,26 @@ export function isAttendanceLockedDoc(staff: Record<string, unknown> | null | un
   return !!staff && !!staff.invitedAt && staff.driverType === "substitute";
 }
 
-export async function isAttendanceLocked(staffId: string): Promise<boolean> {
-  if (!ObjectId.isValid(staffId)) return false;
+export interface DriverAppRestrictions {
+  /** Lakat a Jelenléti ív részen (meghívóval érkezett beugrós). */
+  attendanceLocked: boolean;
+  /** Nincs szabadságkérelem (minden beugrós sofőr). */
+  leaveRequestsHidden: boolean;
+}
+
+/** Mit nem használhat a fiók a Sofőr appban a sofőr típusa miatt. Hiba esetén nincs korlátozás. */
+export async function getDriverAppRestrictions(staffId: string): Promise<DriverAppRestrictions> {
+  const none = { attendanceLocked: false, leaveRequestsHidden: false };
+  if (!ObjectId.isValid(staffId)) return none;
   try {
     const { db } = await connectToDatabase();
     const staff = await db
       .collection("staff_users")
       .findOne({ _id: new ObjectId(staffId) }, { projection: { invitedAt: 1, driverType: 1 } });
-    return isAttendanceLockedDoc(staff);
+    return { attendanceLocked: isAttendanceLockedDoc(staff), leaveRequestsHidden: staff?.driverType === "substitute" };
   } catch (err) {
-    console.error("Jelenléti ív zár ellenőrzés hiba:", err);
-    return false;
+    console.error("Sofőr típus szerinti korlátozás ellenőrzés hiba:", err);
+    return none;
   }
 }
 
