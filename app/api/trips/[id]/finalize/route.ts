@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import { connectToDatabase } from "@/lib/mongodb";
-import { notifyTripCompleted } from "@/lib/trip-completion";
 import { DRIVER_APP_TRIP_FILTER } from "@/lib/trip-visibility";
 import { DRIVER_APP_DISABLED_MESSAGE, isDriverAppAccessDisabled } from "@/lib/driver-app-access";
 import { logDriverActivity } from "@/lib/activity-log";
@@ -132,8 +131,10 @@ export async function POST(
       }
     }
 
-    // Befejezési értesítés az utas(ok)nak. NI foglalásnál visszajelzési linkkel; hiba esetén sem akadályozza a lezárást.
-    await notifyTripCompleted(db, updatedTrip as Parameters<typeof notifyTripCompleted>[1]);
+    // 2026-12-23 óta a fuvar lezárásakor az utas SEMMILYEN e-mailt nem kap (sem "Az utazása befejeződött",
+    // sem NI visszajelzés-kérő): a sofőrök hetekkel később zártak le régi utakat, és a késve kiment levelek
+    // megzavarták az utasokat. A levelek kódja megmaradt (lib/trip-completion.ts, notifyTripCompleted), de innen
+    // szándékosan nem hívjuk – a lezárás csak a foglalás státuszát és a naplót írja.
 
     await logDriverActivity({ driverId, driverEmail, driverName, category: "trip", action: "trip.completed", label: "Lezárta a fuvart – az út teljesítve", detail: `#${String(updatedTrip.bookingCode || "")} · ${String(updatedTrip.pickupDate || "")} ${String(updatedTrip.pickupTime || "")} · ${String(updatedTrip.fromAddress || "")} → ${String(updatedTrip.toAddress || "")}`, source: "server" });
 
